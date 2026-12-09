@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rotator</title>
+<meta name="claude:search" content="Interactive UI prototype of Rotator, a Rust desktop app for rotating SSH keys. You generate a new key, roll it out to GitHub, GitLab, cloud accounts and servers, verify logins, remove the old key, review changed host keys in known_hosts and switch the default key. Dark three-pane desktop layout with a rollout matrix, a live console and an inspector, similar to an SSH client or ops dashboard.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a shipped desktop tool for people who live in terminals
+   IDEA an SSH client's three-pane layout (as in the reference), turned toward one job: swap a key everywhere without locking yourself out
+   PICTURE the rollout matrix: every target × every stage, filling live while the console streams
+   COLOUR AND TYPE near-black green ground, one signal green, amber for "needs you", red for failure; Inter + JetBrains Mono
+   LAYOUT titlebar / sidebar of keys + targets / main view / inspector / status bar; sidebar and inspector become drawers under 1180 and 760px */
+:root{color-scheme:dark;--bg:#080e0c;--pan:#0d1613;--pan2:#111d19;--pan3:#16251f;--line:#1b2a24;--line2:#26392f;--ink:#dbe8e1;--mut:#88a096;--dim:#5b7068;--g:#3ddc97;--gd:#1d6e4c;--gbg:rgba(61,220,151,.1);--a:#f2b84b;--abg:rgba(242,184,75,.1);--r:#ff6b6b;--rbg:rgba(255,107,107,.1);--b:#7cc4ff;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mono{font-family:var(--mono);font-size:13px}
+.app{height:100%;display:grid;grid-template-columns:264px minmax(0,1fr) 340px;grid-template-rows:48px minmax(0,1fr) 28px;grid-template-areas:"tb tb tb" "side main insp" "sb sb sb";padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.tb{grid-area:tb;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--pan)}
+.lights{display:flex;gap:7px}.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i+i{background:#febc2e}.lights i+i+i{background:#28c840}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:-.01em}
+.brand b{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;background:var(--gbg);color:var(--g);border:1px solid var(--gd)}
+.cmdk{flex:0 1 380px;margin:0 auto;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:var(--bg);color:var(--dim)}
+.cmdk span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cmdk kbd{font:12px var(--mono);color:var(--mut);border:1px solid var(--line2);border-radius:4px;padding:0 5px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line2);border-radius:99px;color:var(--mut);background:transparent;white-space:nowrap;font-size:13px}
+.chip.g{color:var(--g);border-color:var(--gd);background:var(--gbg)}
+.ib{width:32px;height:32px;display:inline-grid;place-items:center;border-radius:8px;border:1px solid transparent;background:none;color:var(--mut)}
+.ib:hover{background:var(--pan3);color:var(--ink)}
+.menu{display:none}
+.side{grid-area:side;border-right:1px solid var(--line);background:var(--pan);display:flex;flex-direction:column;overflow:hidden}
+.side .sc{flex:1;overflow:auto;padding:12px}
+.srch{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:var(--bg);color:var(--dim);margin-bottom:14px}
+.srch input{border:0;background:none;outline:0;flex:1;font-size:14px;color:var(--ink)}
+.gh{display:flex;align-items:center;justify-content:space-between;color:var(--mut);font-size:13px;font-weight:600;margin:14px 4px 6px}
+.gh button{border:0;background:none;color:var(--dim);padding:2px}
+.it{display:flex;align-items:center;gap:10px;width:100%;padding:8px 9px;border:1px solid transparent;border-radius:9px;background:none;text-align:left;margin-bottom:2px}
+.it:hover{background:var(--pan2)}
+.it.on{background:var(--pan3);border-color:var(--gd)}
+.it .ico{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--pan3);border:1px solid var(--line2);color:var(--mut);flex:none}
+.it .tx{flex:1;overflow:hidden}
+.it .t1{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.it .t2{font:12.5px var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.dot.ok{background:var(--g)}.dot.run{background:var(--g);animation:pulse 1s infinite}.dot.warn,.dot.block{background:var(--a)}.dot.fail,.dot.bad{background:var(--r)}.dot.ex{background:transparent;border:1px solid var(--dim)}
+@keyframes pulse{50%{opacity:.3}}
+.agent{border-top:1px solid var(--line);padding:12px 14px;display:grid;gap:6px;color:var(--mut);font-size:13px}
+.agent div{display:flex;align-items:center;gap:8px}
+.main{grid-area:main;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+.mh{display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.mh h1{font-size:16px;margin:0;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.mh .sub{color:var(--dim);font:12.5px var(--mono);white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:99px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.pill.warn{color:var(--a);background:var(--abg);border:1px solid rgba(242,184,75,.35)}
+.pill.ok{color:var(--g);background:var(--gbg);border:1px solid var(--gd)}
+.pill.bad{color:var(--r);background:var(--rbg);border:1px solid rgba(255,107,107,.35)}
+.pill.mut{color:var(--mut);border:1px solid var(--line2)}
+.seg{display:flex;gap:2px;padding:3px;border:1px solid var(--line2);border-radius:10px;background:var(--pan);overflow-x:auto;margin:0 auto}
+.seg button{display:flex;align-items:center;gap:7px;height:32px;padding:0 12px;border:1px solid transparent;border-radius:7px;background:none;color:var(--mut);white-space:nowrap;font-size:13.5px}
+.seg button:hover{color:var(--ink)}
+.seg button.on{background:var(--gbg);border-color:var(--gd);color:var(--g)}
+.seg .n{font:11.5px var(--mono);background:var(--abg);color:var(--a);border-radius:99px;padding:0 6px}
+.acts{display:flex;align-items:center;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line2);background:var(--pan2);font-weight:600;font-size:13.5px;white-space:nowrap}
+.btn:hover{border-color:var(--dim)}
+.btn.pri{background:var(--g);color:#04130c;border-color:var(--g)}
+.btn.pri:hover{background:#5ef0ad}
+.btn.warn{color:var(--a);border-color:rgba(242,184,75,.4);background:var(--abg)}
+.btn.bad{color:var(--r);border-color:rgba(255,107,107,.4);background:var(--rbg)}
+.btn.sm{height:28px;padding:0 10px;font-size:12.5px;border-radius:7px}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible,.it:focus-visible,.seg button:focus-visible,.ib:focus-visible,.tg:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+.tg{display:inline-flex;align-items:center;gap:8px;border:0;background:none;color:var(--mut);font-size:13.5px;white-space:nowrap;padding:0}
+.tg i{width:32px;height:18px;border-radius:99px;background:var(--line2);position:relative;transition:.2s}
+.tg i::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--mut);transition:.2s}
+.tg.on i{background:var(--gd)}.tg.on i::after{left:16px;background:var(--g)}
+.tg.on{color:var(--ink)}
+.view{flex:1;overflow:auto;padding:18px}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:12px;margin-bottom:16px}
+.ch{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ch h3{margin:0;font-size:14px;font-weight:600}
+.ch .r{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--mut)}.dim{color:var(--dim)}
+.swap{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);gap:0;align-items:stretch;padding:16px}
+.kc{container-type:inline-size;border:1px solid var(--line2);border-radius:10px;padding:14px;background:var(--pan2);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px}
+.kc>*{grid-column:1}
+.kc.new{border-color:var(--gd);background:linear-gradient(180deg,rgba(61,220,151,.07),transparent 70%),var(--pan2)}
+.kc.empty{border-style:dashed;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;min-height:170px;color:var(--mut)}
+.kc .lab{font-size:12.5px;color:var(--mut);display:flex;gap:8px;align-items:center}
+.kc .nm{font:600 16px var(--mono);letter-spacing:-.02em;margin-top:2px;overflow-wrap:anywhere}
+.kc .fp{font:12.5px var(--mono);color:var(--mut);overflow-wrap:anywhere}
+.kc dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:10px 0 0;font-size:13px}
+.kc dt{color:var(--dim)}.kc dd{margin:0;font-family:var(--mono);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kc>.art{grid-row:1/span 5;grid-column:2;font:11px/1.12 var(--mono);color:var(--g);margin:0;white-space:pre;align-self:center;opacity:.9}
+.kc.old .art{color:var(--mut);opacity:.6}
+.meter{height:6px;border-radius:9px;background:var(--line2);overflow:hidden;margin-top:10px;grid-column:1/-1;position:relative}
+.meter i{display:block;height:100%;border-radius:9px}
+.meter b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.6}
+.arr{display:grid;place-items:center;color:var(--g)}
+.opts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;padding-top:14px;margin-top:14px;border-top:1px solid var(--line)}
+.opts .grp{display:flex;align-items:center;gap:10px}
+.opts .grp>span{color:var(--mut);font-size:13px;white-space:nowrap}
+.mini{display:flex;gap:2px;padding:2px;border:1px solid var(--line2);border-radius:8px;background:var(--bg);flex-wrap:wrap}
+.mini button{height:28px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--mut);font-size:13px;white-space:nowrap}
+.mini button.on{background:var(--pan3);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
+.mini button:disabled{opacity:.45;cursor:default}
+select.sel{height:30px;border:1px solid var(--line2);border-radius:7px;background:var(--bg);padding:0 8px;font-size:13px}
+.prog{display:flex;align-items:center;gap:10px;font:13px var(--mono);color:var(--mut)}
+.prog .bar{width:160px;height:6px;border-radius:9px;background:var(--line2);overflow:hidden}
+.prog .bar i{display:block;height:100%;background:var(--g);transition:width .3s}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+.mx th{font-size:12.5px;font-weight:500;color:var(--dim);text-align:center;padding:10px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.mx th:first-child{text-align:left;padding-left:16px}
+.mx td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+.mx tr:last-child td{border-bottom:0}
+.mx tbody tr{cursor:pointer}
+.mx tbody tr:hover td{background:var(--pan2)}
+.mx tr.sel td{background:var(--pan3)}
+.mx td.tg0{text-align:left;padding-left:16px}
+.tn{display:flex;align-items:center;gap:10px}
+.tn .ico{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;background:var(--pan3);border:1px solid var(--line2);color:var(--mut);flex:none}
+.tn b{font-weight:600;font-size:13.5px;display:block}
+.tn small{font:12px var(--mono);color:var(--dim)}
+.via{font-size:12.5px;color:var(--mut);text-align:left!important}
+td.st{background:linear-gradient(var(--line2),var(--line2)) center/100% 2px no-repeat;padding:9px 0!important}
+td.st.f{background-size:50% 2px;background-position:right center}
+td.st.l{background-size:50% 2px;background-position:left center}
+td.st.dn{background-image:linear-gradient(var(--gd),var(--gd))}
+.c{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;border:1.5px solid var(--line2);background:var(--pan);color:var(--dim);font:700 13px var(--mono);vertical-align:middle}
+.c svg.i{width:13px;height:13px;stroke-width:2.6}
+.c.ok{border-color:var(--g);background:#0f2a1f;color:var(--g)}
+.c.run{border-color:var(--g);border-top-color:transparent;animation:spin .8s linear infinite}
+.c.fail{border-color:var(--r);background:#2a1414;color:var(--r)}
+.c.block{border-color:var(--a);background:#2a2110;color:var(--a)}
+.c.skip{border-style:dashed}
+.c.dry{border-color:var(--b);color:var(--b);background:#0f1d2a}
+@keyframes spin{to{transform:rotate(360deg)}}
+.rs{text-align:right!important;padding-right:16px!important}
+.rs .pill{margin-right:6px}
+.note{display:flex;gap:10px;align-items:flex-start;padding:12px 16px;border-top:1px solid var(--line);color:var(--mut);font-size:13px;margin:0}
+.note svg{color:var(--g);margin-top:1px}
+.term{background:#050908;font:13px/1.6 var(--mono);padding:12px 16px;height:260px;overflow:auto;border-radius:0 0 12px 12px}
+.term div{white-space:pre-wrap;overflow-wrap:anywhere}
+.term .t{color:var(--dim)}
+.term .ok{color:var(--g)}.term .warn{color:var(--a)}.term .err{color:var(--r)}.term .cmd{color:var(--b)}.term .mut{color:var(--mut)}
+.cur{display:inline-block;width:8px;height:15px;background:var(--g);vertical-align:-2px;animation:pulse 1s steps(1) infinite}
+.diff{font:13px/1.65 var(--mono);background:#050908;border:1px solid var(--line);border-radius:9px;padding:10px 0;margin:0;overflow-x:auto}
+.diff div{padding:0 14px;white-space:pre}
+.diff .a{background:rgba(61,220,151,.1);color:var(--g)}.diff .d{background:rgba(255,107,107,.09);color:var(--r)}.diff .h{color:var(--dim)}
+.swc{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;padding:16px}
+.swc h4{margin:0 0 8px;font-size:13px;color:var(--mut);font-weight:500}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.sum div{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--pan2)}
+.sum b{display:block;font:600 22px var(--mono);letter-spacing:-.02em}
+.sum span{font-size:12.5px;color:var(--mut)}
+.chk{list-style:none;margin:0;padding:0;display:grid;gap:7px;font-size:13.5px}
+.chk li{display:flex;gap:9px;align-items:flex-start}
+.chk svg{color:var(--g);margin-top:2px}
+.tbl th{font-size:12.5px;font-weight:500;color:var(--dim);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:0}
+.tbl .fpc{font:12.5px var(--mono);color:var(--mut);white-space:nowrap}
+.age{display:flex;align-items:center;gap:10px;min-width:170px}
+.age .meter{margin:0;flex:1;min-width:80px}
+.age span{font:12.5px var(--mono);white-space:nowrap;color:var(--mut);width:64px;text-align:right}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.tc{border:1px solid var(--line);border-radius:12px;background:var(--pan);padding:14px;text-align:left;display:grid;gap:10px;cursor:pointer}
+.tc:hover{border-color:var(--line2)}
+.tc.on{border-color:var(--gd)}
+.tc .top{display:flex;gap:10px;align-items:center}
+.tc .ks{display:flex;gap:6px;flex-wrap:wrap}
+.tc .kv{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mut);border-top:1px solid var(--line);padding-top:9px}
+.tc.add{border-style:dashed;place-content:center;justify-items:center;color:var(--mut);min-height:150px;background:none}
+.tag{font-size:12px;padding:1px 7px;border-radius:5px;border:1px solid var(--line2);color:var(--mut);white-space:nowrap}
+.tag.g{color:var(--g);border-color:var(--gd)}.tag.a{color:var(--a);border-color:rgba(242,184,75,.4)}.tag.r{color:var(--r);border-color:rgba(255,107,107,.4)}
+.alert{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 14px;padding:16px;border:1px solid rgba(242,184,75,.4);background:var(--abg);border-radius:12px;margin-bottom:16px}
+.alert.ok{border-color:var(--gd);background:var(--gbg)}
+.alert>svg{width:22px;height:22px;color:var(--a);margin-top:2px}
+.alert.ok>svg{color:var(--g)}
+.alert h3{margin:0 0 4px;font-size:15px}
+.alert p{margin:0;color:var(--mut);font-size:13.5px}
+.cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.cmp div{border:1px solid var(--line2);border-radius:9px;padding:10px 12px;background:var(--pan)}
+.cmp span{font-size:12.5px;color:var(--mut);display:block}
+.cmp code{font:12.5px var(--mono);overflow-wrap:anywhere}
+.alert .btns{grid-column:2;display:flex;gap:8px;flex-wrap:wrap}
+code.inl{font:12.5px var(--mono);background:var(--bg);border:1px solid var(--line2);border-radius:5px;padding:1px 6px;overflow-wrap:anywhere}
+.tl{list-style:none;margin:0;padding:6px 16px}
+.tl li{display:grid;grid-template-columns:120px 24px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:start}
+.tl li:last-child{border-bottom:0}
+.tl time{font:12.5px var(--mono);color:var(--dim);white-space:nowrap;padding-top:2px}
+.tl .c{width:22px;height:22px}
+.tl b{font-weight:600;font-size:13.5px}
+.tl p{margin:2px 0 0;color:var(--mut);font-size:13px}
+.insp{grid-area:insp;border-left:1px solid var(--line);background:var(--pan);overflow:auto;display:flex;flex-direction:column}
+.ih{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}
+.ih .ico{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;background:var(--pan3);border:1px solid var(--line2);color:var(--g);flex:none}
+.ih h2{margin:0;font-size:15px}
+.ih small{font:12.5px var(--mono);color:var(--dim)}
+.ih .x{margin-left:auto;display:none}
+.is{padding:14px 16px;border-bottom:1px solid var(--line)}
+.is h4{margin:0 0 10px;font-size:13px;color:var(--mut);font-weight:500;display:flex;justify-content:space-between;align-items:center}
+.kvs{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;font-size:13px;margin:0}
+.kvs dt{color:var(--dim)}.kvs dd{margin:0;text-align:right;font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere}
+.ak{display:grid;gap:6px}
+.ak div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);font:12.5px/1.5 var(--mono);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center}
+.ak span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ak em{font-style:normal;color:var(--dim);grid-column:1}
+.ak .tag{grid-row:1/span 2;grid-column:2}
+.ak .rm span,.ak .rm em{text-decoration:line-through;opacity:.55}
+.ak .nw{border-color:var(--gd)}
+.stg{display:grid;gap:8px}
+.stg div{display:flex;gap:10px;align-items:center;font-size:13.5px}
+.stg .c{width:20px;height:20px}
+.stg small{margin-left:auto;color:var(--dim);font:12px var(--mono)}
+.ibt{display:flex;gap:8px;flex-wrap:wrap}
+.sb{grid-area:sb;display:flex;align-items:center;gap:16px;padding:0 14px;border-top:1px solid var(--line);background:var(--pan);font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden}
+.sb .sp{flex:1}
+.sb span{display:flex;align-items:center;gap:6px}
+.toast{position:fixed;right:20px;bottom:calc(44px + env(safe-area-inset-bottom,0px));background:var(--pan3);border:1px solid var(--gd);color:var(--ink);padding:10px 14px;border-radius:10px;display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.4);z-index:60;max-width:min(420px,calc(100vw - 32px))}
+.toast svg{color:var(--g)}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:grid;place-items:center;padding:16px}
+.modal{width:min(460px,100%);background:var(--pan);border:1px solid var(--line2);border-radius:14px;padding:20px}
+.modal h3{margin:0 0 4px;font-size:17px}
+.modal p{margin:0 0 16px;color:var(--mut);font-size:13.5px}
+.fld{display:grid;gap:6px;margin-bottom:12px}
+.fld label{font-size:13px;color:var(--mut)}
+.fld input,.fld select{height:40px;border:1px solid var(--line2);border-radius:8px;background:var(--bg);padding:0 12px;font-size:16px;outline:0}
+.fld input:focus,.fld select:focus{border-color:var(--g)}
+.mf{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.scrim{display:none}
+.sample{font-size:12.5px;color:var(--dim);margin:4px 2px 0}
+@media(max-width:1180px){.app{grid-template-columns:248px minmax(0,1fr);grid-template-areas:"tb tb" "side main" "sb sb"}.insp{position:fixed;right:0;top:calc(48px + env(safe-area-inset-top,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:min(360px,92vw);z-index:40;transform:translateX(105%);transition:transform .25s;box-shadow:-20px 0 40px rgba(0,0,0,.4)}.insp.open{transform:none}.ih .x{display:inline-grid}.scrim.on{display:block;position:fixed;inset:0;z-index:35;background:rgba(0,0,0,.35)}}
+@media(max-width:860px){.cmdk{display:none}.tb .chip.hide{display:none}.seg{margin:0;order:3;width:100%}.mh .acts{margin-left:auto}}
+@media(max-width:760px){.app{grid-template-columns:minmax(0,1fr);grid-template-areas:"tb" "main" "sb"}.side{position:fixed;left:0;top:calc(48px + env(safe-area-inset-top,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:min(300px,86vw);z-index:40;transform:translateX(-105%);transition:transform .25s;box-shadow:20px 0 40px rgba(0,0,0,.4)}.side.open{transform:none}.menu{display:inline-grid}.lights{display:none}.view{padding:16px}.mh{padding:10px 16px}.swap{grid-template-columns:minmax(0,1fr)}.arr{transform:rotate(90deg);height:36px}.swc{grid-template-columns:minmax(0,1fr)}.tl li{grid-template-columns:24px minmax(0,1fr)}.tl time{grid-column:2;order:3;padding:0}.sb .hm{display:none}.toast{left:16px;right:16px}}
+@media(max-width:600px){.art{display:none}.kc{grid-template-columns:minmax(0,1fr)}.sum b{font-size:18px}.cmp{grid-template-columns:minmax(0,1fr)}.alert .btns{grid-column:1/-1}.mh .sub{display:none}.opts .grp{flex-wrap:wrap}.tbl.stack thead{display:none}.tbl.stack tr{display:grid;padding:10px 12px;border-bottom:1px solid var(--line)}.tbl.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:4px 0}.tbl.stack td::before{content:attr(data-l);color:var(--dim);font-size:12.5px;flex:none}}
+@container (max-width:400px){.art{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="tb">
+    <button class="ib menu" id="menuBtn" aria-label="Open sidebar"></button>
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="brand"><b id="logo"></b>Rotator</div>
+    <div class="cmdk" id="cmdk"></div>
+    <span class="chip hide" id="policyChip"></span>
+    <span class="chip g" id="agentChip"></span>
+    <button class="ib" id="gearBtn" aria-label="Settings"></button>
+  </header>
+  <aside class="side" id="side"></aside>
+  <main class="main">
+    <div class="mh" id="mh"></div>
+    <div class="view" id="view"></div>
+  </main>
+  <aside class="insp" id="insp"></aside>
+  <footer class="sb" id="sb"></footer>
+</div>
+<div class="scrim" id="scrim"></div>
+<div id="layer"></div>
+<script>
+{
+const P={key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14.5 8.5l2 2"/>',server:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',git:'<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3.5-10.5 6"/>',cloud:'<path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.2 9.2 4.5 4.5 0 0 0 7 18z"/>',shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',check:'<path d="M5 12.5l4.5 4.5L19 7"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',alert:'<path d="M12 3.5l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5h.01"/>',rot:'<path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.5H14M5.5 21v-4.5H10"/>',search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',term:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',plus:'<path d="M12 5v14M5 12h14"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',arrow:'<path d="M4 12h16M14 6l6 6-6 6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',play:'<path d="M7 5l12 7-12 7z"/>',chip:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'};
+const ic=(n,c='i')=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]||''}</svg>`;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+let seed=20261209;const R=()=>(seed=seed*16807%2147483647)/2147483647;
+const B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const rs=n=>Array.from({length:n},()=>B64[Math.floor(R()*64)]).join('');
+const fp=()=>'SHA256:'+rs(43);
+const bytes=()=>Array.from({length:32},()=>Math.floor(R()*256));
+function art(by,title){const W=17,H=9,f=Array(W*H).fill(0);let x=8,y=4;for(const b of by){for(let k=0;k<4;k++){const v=(b>>(k*2))&3;x+=v&1?1:-1;y+=v&2?1:-1;x=Math.max(0,Math.min(W-1,x));y=Math.max(0,Math.min(H-1,y));f[y*W+x]++}}const ch=' .o+=*BOX@%&#/^',pad=t=>{const l=Math.floor((W-t.length)/2);return '-'.repeat(l)+t+'-'.repeat(W-l-t.length)};let s='+'+pad('['+title+']')+'+\n';for(let j=0;j<H;j++){let r='|';for(let i=0;i<W;i++){const n=j*W+i;r+=(i==x&&j==y)?'E':n==4*W+8?'S':ch[Math.min(f[n],ch.length-1)]}s+=r+'|\n'}return s+'+'+pad('[SHA256]')+'+'}
+const TODAY=new Date(2026,11,9);
+const days=d=>{const [y,m,dd]=d.split('-').map(Number);return Math.round((TODAY-new Date(y,m-1,dd))/864e5)};
+const POLICY=180;
+
+const keys=[
+ {id:'id_ed25519',algo:'ED25519',bits:256,created:'2025-03-06',comment:'laptop-2025',fp:fp(),by:bytes(),def:true,used:9,src:'~/.ssh · ssh-agent'},
+ {id:'yubikey_sk',algo:'ED25519-SK',bits:256,created:'2026-06-20',comment:'yubikey-5c',fp:fp(),by:bytes(),used:2,src:'FIDO2 hardware',hw:true},
+ {id:'deploy_ci',algo:'ED25519',bits:256,created:'2026-10-01',comment:'ci@runner',fp:fp(),by:bytes(),used:3,src:'~/.ssh · 1Password agent'},
+ {id:'id_rsa',algo:'RSA',bits:2048,created:'2021-08-14',comment:'old-macbook',fp:fp(),by:bytes(),used:2,src:'~/.ssh',weak:true}
+];
+const targets=[
+ {id:'gh-personal',name:'GitHub · personal',kind:'git',addr:'git@github.com',via:'GitHub API · auth + signing',grp:'Git hosts',tags:['signing']},
+ {id:'gh-acme',name:'GitHub · acme-platform',kind:'git',addr:'org SSO · 41 repos',via:'GitHub API · SAML SSO',grp:'Git hosts',tags:['sso']},
+ {id:'gitlab',name:'GitLab · self-hosted',kind:'git',addr:'git@gitlab.acme.internal',via:'GitLab API',grp:'Git hosts',tags:[]},
+ {id:'prod-web-01',name:'prod-web-01',kind:'server',addr:'ops@10.18.4.21:22',via:'authorized_keys over SSH',grp:'Servers',tags:['prod','nginx']},
+ {id:'db-master-hk',name:'db-master-hk',kind:'server',addr:'postgres@10.18.6.15:22',via:'authorized_keys over SSH',grp:'Servers',tags:['prod','pg16']},
+ {id:'edge-gateway',name:'edge-gateway',kind:'server',addr:'root@172.16.2.10:22',via:'authorized_keys over SSH',grp:'Servers',tags:['infra']},
+ {id:'k8s-worker-02',name:'k8s-worker-02',kind:'server',addr:'ubuntu@192.168.50.82:2222',via:'authorized_keys over SSH',grp:'Servers',tags:['k8s']},
+ {id:'staging-bastion',name:'staging-bastion',kind:'server',addr:'deploy@10.20.0.5:22',via:'authorized_keys over SSH',grp:'Servers',tags:['staging']},
+ {id:'hetzner',name:'Hetzner Cloud · web',kind:'cloud',addr:'project SSH keys',via:'Cloud API · new VMs',grp:'Cloud',tags:['api']}
+];
+targets.forEach(t=>t.hk=fp());
+const KICON={git:'git',server:'server',cloud:'cloud'};
+const STG=['Connect','Add new key','Verify login','Remove old','Host key'];
+const staleHosts=[{h:'old-ci-runner',a:'10.18.9.3'},{h:'192.168.50.17',a:'no DNS'},{h:'legacy-vpn.acme.io',a:'NXDOMAIN'}];
+const EDGE_NEW=fp();
+const S={view:'rotate',sel:'prod-web-01',algo:'ED25519',kc:true,grace:'24h',dry:false,phase:'plan',newKey:null,rows:{},log:[],hkTrusted:false,pruned:false,hashed:true,exclude:{},side:false,insp:false,audit:[
+ {t:'2026-12-09 09:12',k:'block',a:'Policy check',d:'id_ed25519 is 643 days old, 463 days past the 180-day policy.'},
+ {t:'2026-12-08 22:47',k:'block',a:'Host key changed · edge-gateway',d:'Presented ssh-ed25519 key does not match the one pinned on 2026-11-02. Connection refused by Rotator.'},
+ {t:'2026-11-02 10:31',k:'ok',a:'Host pinned · edge-gateway',d:'Trusted on first use, ssh-ed25519.'},
+ {t:'2026-10-01 16:05',k:'ok',a:'Key generated · deploy_ci',d:'ED25519 for CI runners, stored in 1Password agent.'},
+ {t:'2026-06-20 11:40',k:'ok',a:'Hardware key enrolled · yubikey_sk',d:'ED25519-SK resident key, touch required.'},
+ {t:'2025-03-06 08:58',k:'ok',a:'Key generated · id_ed25519',d:'Default identity for laptop-2025.'}]};
+const resetRows=()=>targets.forEach(t=>S.rows[t.id]={stage:0,st:'idle',msg:'Waiting',tries:0});
+resetRows();
+const T=id=>targets.find(t=>t.id==id);
+const oldKey=keys[0];
+let clock=14*3600+2*60+11;const t0=Date.now();
+const now=()=>{const s=clock+Math.floor((Date.now()-t0)/1000);return [s/3600|0,(s/60|0)%60,s%60].map(v=>String(v).padStart(2,'0')).join(':')};
+const short=f=>f.slice(0,15)+'…'+f.slice(-4);
+const pub=k=>(k.algo=='RSA'?'ssh-rsa AAAAB3NzaC1yc2E':'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5')+k.fp.slice(7,15)+'…';
+
+function log(c,txt){S.log.push({t:now(),c,txt});if(S.log.length>400)S.log.shift();const el=$('term');if(el){el.querySelector('.cur')?.parentElement.remove();el.insertAdjacentHTML('beforeend',logLine(S.log[S.log.length-1])+'<div><span class="cur"></span></div>');el.scrollTop=el.scrollHeight}}
+const logLine=l=>`<div><span class="t">${l.t}</span>  <span class="${l.c}">${esc(l.txt)}</span></div>`;
+[['mut','rotator 0.4.0 · russh 0.49 · ssh-key 0.6 · keychain backend: macOS'],['mut','scanned ~/.ssh: 4 private keys, config (6 Host blocks), known_hosts (12 entries)'],['warn','policy: max age 180 days → id_ed25519 is 643 days old'],['mut','loaded 9 targets from ~/.config/rotator/targets.toml'],['warn','known_hosts: edge-gateway presented a different host key on 2026-12-08'],['mut','ready. generate a key to plan the rotation.']].forEach(([c,t])=>S.log.push({t:'14:01:5'+S.log.length,c,txt:t}));
+
+function toast(msg){const l=$('layer');const d=document.createElement('div');d.className='toast';d.innerHTML=ic('check')+'<span>'+esc(msg)+'</span>';l.appendChild(d);setTimeout(()=>d.remove(),3200)}
+function audit(k,a,d){S.audit.unshift({t:'2026-12-09 '+now().slice(0,5),k,a,d})}
+
+/* ---------- key generation ---------- */
+function gen(){const by=bytes();const algo=S.algo;const name=algo=='RSA 4096'?'id_rsa_2026-12':algo=='ECDSA P-256'?'id_ecdsa_2026-12':algo=='ED25519-SK'?'id_ed25519_sk_2026-12':'id_ed25519_2026-12';
+ S.newKey={id:name,algo:algo.split(' ')[0],bits:algo=='RSA 4096'?4096:256,created:'2026-12-09',comment:'rotator:2026-12-09',fp:fp(),by,src:S.algo=='ED25519-SK'?'FIDO2 hardware':S.kc?'macOS Keychain':'~/.ssh'};
+ log('cmd',`$ ssh-keygen -t ${algo=='RSA 4096'?'rsa -b 4096':algo=='ECDSA P-256'?'ecdsa -b 256':algo=='ED25519-SK'?'ed25519-sk -O resident':'ed25519'} -C "rotator:2026-12-09" -f ~/.ssh/${name}`);
+ log('ok',`generated ${name} ${S.newKey.fp}`);
+ if(S.kc)log('mut','passphrase stored in macOS Keychain (item: rotator/'+name+')');
+ audit('ok','Key generated · '+name,S.newKey.algo+' '+S.newKey.bits+', '+S.newKey.fp.slice(0,20)+'…');
+ renderAll()}
+
+/* ---------- rollout engine ---------- */
+let queue=[],active=0;
+function startRun(){if(!S.newKey)gen();resetRows();S.phase='running';queue=targets.filter(t=>!S.exclude[t.id]).map(t=>t.id);targets.forEach(t=>{if(S.exclude[t.id]){S.rows[t.id].st='skip';S.rows[t.id].msg='Excluded'}else S.rows[t.id].msg='Queued'});
+ log('cmd',`$ rotator rollout --key ${S.newKey.id} --replace ${oldKey.id}${S.dry?' --dry-run':''} --parallel 3 --grace ${S.grace}`);
+ audit('run',(S.dry?'Dry run':'Rotation')+' started',queue.length+' targets, grace '+S.grace+'.');
+ renderAll();pump()}
+function pump(){while(active<3&&queue.length){const id=queue.shift();active++;S.rows[id].st='run';S.rows[id].msg=STG[S.rows[id].stage]+'…';updRow(id);step(id)}if(!active&&!queue.length&&S.phase=='running')finish();updHead()}
+function fail(t,r){if(r.stage!=0)return null;
+ if(t.id=='edge-gateway'&&!S.hkTrusted)return{st:'block',msg:'Host key changed',c:'warn',line:`${t.name}: host key mismatch (${short(EDGE_NEW)} ≠ pinned). Halted before auth, nothing written.`};
+ if(t.id=='k8s-worker-02'&&r.tries<1)return{st:'fail',msg:'Timeout',c:'err',line:`${t.name}: connect to 192.168.50.82:2222 timed out after 10s. Old key untouched.`};
+ return null}
+function line(t,i){const d=S.dry?'[dry-run] ':'',nk=S.newKey,u=t.addr.split('@')[0];
+ if(t.kind=='server')return[`${t.name}: authenticated as ${u} with ${oldKey.id} · ${t.addr}`,`${d}${t.name}: appended ${nk.algo.toLowerCase()} …${nk.fp.slice(-6)} to ~/.ssh/authorized_keys (backup .rotator.bak, 0600)`,`${t.name}: ssh -i ${nk.id} -o IdentitiesOnly=yes → whoami = ${u} ✓`,S.grace=='none'?`${d}${t.name}: removed ${oldKey.comment} (${short(oldKey.fp)}) from authorized_keys`:`${d}${t.name}: old key marked for removal in ${S.grace} (systemd timer rotator-revoke)`,`${t.name}: host key ${short(t.hk)} matches known_hosts`][i];
+ if(t.kind=='git')return[`${t.name}: GET /user/keys → 200 (token from Keychain)`,`${d}${t.name}: POST /user/keys title="rotator 2026-12-09" → 201${t.tags.includes('signing')?' · signing key → 201':''}${t.tags.includes('sso')?' · SSO authorized':''}`,`${t.name}: ssh -T ${t.addr.startsWith('git@')?t.addr:'git@github.com'} -i ${nk.id} → "successfully authenticated" ✓`,S.grace=='none'?`${d}${t.name}: DELETE /user/keys/${88120000+Math.floor(R()*9999)} → 204`:`${d}${t.name}: old key scheduled for deletion in ${S.grace}`,`${t.name}: host fingerprint matches published value`][i];
+ return[`${t.name}: API token valid · project "web"`,`${d}${t.name}: POST /ssh_keys name="rotator-2026-12" → 201`,`${t.name}: new VMs will receive ${nk.id} (no running VMs touched)`,`${d}${t.name}: old project key ${S.grace=='none'?'deleted':'scheduled for deletion'}`,`${t.name}: n/a for API targets`][i]}
+function step(id){const r=S.rows[id],t=T(id);setTimeout(()=>{
+  const f=fail(t,r);if(f){r.st=f.st;r.msg=f.msg;log(f.c,f.line);updRow(id);active--;pump();return}
+  log(r.stage==3&&S.grace!='none'?'mut':'ok',line(t,r.stage));r.stage++;
+  if(r.stage>=STG.length){r.st=S.dry?'dry':'ok';r.msg=S.dry?'Dry run passed':'Rotated';updRow(id);active--;pump()}
+  else{r.msg=STG[r.stage]+'…';updRow(id);step(id)}},380+R()*720)}
+function retry(id){const r=S.rows[id];r.tries++;r.st='run';r.msg='Retrying…';log('mut',`${T(id).name}: retry ${r.tries} (backoff 2s)`);if(S.phase!='running'){S.phase='running'}queue.push(id);pump();renderAll()}
+function finish(){S.phase='done';const v=Object.values(S.rows),ok=v.filter(r=>r.st=='ok'||r.st=='dry').length,bad=v.filter(r=>r.st=='fail'||r.st=='block').length;
+ log(bad?'warn':'ok',`rollout ${S.dry?'(dry run) ':''}finished: ${ok} ok, ${bad} need attention, ${v.filter(r=>r.st=='skip').length} excluded`);
+ if(!S.dry)log('mut','next: switch ~/.ssh/config and ssh-agent to the new key');
+ audit(bad?'block':'ok',(S.dry?'Dry run':'Rollout')+' finished',`${ok} ok · ${bad} need attention.`);renderAll()}
+function applySwitch(){S.phase='switched';const nk=S.newKey;oldKey.def=false;oldKey.retired=true;nk.def=true;nk.used=Object.values(S.rows).filter(r=>r.st=='ok').length;keys.unshift(nk);
+ ['$ cp ~/.ssh/config ~/.ssh/config.rotator.bak',`updated ~/.ssh/config: IdentityFile → ~/.ssh/${nk.id}`,'$ ssh-add -d ~/.ssh/id_ed25519 && ssh-add --apple-use-keychain ~/.ssh/'+nk.id,`$ git config --global user.signingkey ~/.ssh/${nk.id}.pub`,`moved ${oldKey.id} → ~/.ssh/retired/ (purge on 2027-01-08)`].forEach((x,i)=>log(i==1||i==4?'ok':'cmd',x));
+ audit('ok','Default key switched',`${oldKey.id} → ${nk.id}. Old key retired for 30 days.`);toast('Default key is now '+nk.id);renderAll()}
+
+/* ---------- rendering ---------- */
+const counts=()=>{const v=Object.values(S.rows);return{ok:v.filter(r=>r.st=='ok'||r.st=='dry').length,bad:v.filter(r=>r.st=='fail'||r.st=='block').length,run:v.filter(r=>r.st=='run').length,skip:v.filter(r=>r.st=='skip').length,tot:v.length}};
+const rowDot=id=>{const r=S.rows[id];return r.st=='ok'||r.st=='dry'?'ok':r.st=='run'?'run':r.st=='fail'?'fail':r.st=='block'?'block':r.st=='skip'?'ex':''};
+function cellState(r,i){if(r.st=='skip')return'skip';if(i<r.stage)return'ok';if(i==r.stage){if(r.st=='run')return'run';if(r.st=='fail')return'fail';if(r.st=='block')return'block'}if((r.st=='ok'||r.st=='dry')&&i<STG.length)return S.dry?'dry':'ok';return''}
+const cell=s=>`<span class="c ${s}">${s=='ok'||s=='dry'?ic('check'):s=='fail'?ic('x'):s=='block'?'!':''}</span>`;
+
+function primary(){const c=counts();
+ if(S.phase=='plan')return S.newKey?{l:S.dry?'Start dry run':'Start rotation',ic:'play',f:startRun}:{l:'Generate new key',ic:'key',f:gen};
+ if(S.phase=='running')return{l:'Rotating…',ic:'rot',dis:true};
+ if(S.phase=='done')return S.dry?{l:'Run for real',ic:'play',f:()=>{S.dry=false;S.phase='plan';resetRows();renderAll()}}:c.ok?{l:'Switch default key',ic:'shield',f:applySwitch}:{l:'Start rotation',ic:'play',f:startRun};
+ return{l:'Rotation complete',ic:'check',dis:true}}
+function pbtn(cls=''){const p=primary();return`<button class="btn pri ${cls}" data-act="primary" ${p.dis?'disabled':''}>${ic(p.ic)}${p.l}</button>`}
+
+function renderTop(){$('menuBtn').innerHTML=ic('menu');$('logo').innerHTML=ic('rot');$('gearBtn').innerHTML=ic('gear');
+ $('cmdk').innerHTML=ic('search')+'<span>Search keys, hosts, commands</span><kbd>⌘K</kbd>';
+ $('policyChip').innerHTML=ic('clock')+'Policy · rotate every '+POLICY+'d';
+ $('agentChip').innerHTML=ic('lock')+'ssh-agent · '+(S.phase=='switched'?'4':'4')+' identities'}
+
+function renderSide(){const q=(S.q||'').toLowerCase();const m=x=>!q||x.toLowerCase().includes(q);
+ const kl=keys.filter(k=>m(k.id+k.comment)).map(k=>{const a=days(k.created),st=k.retired?'ex':k.weak||a>POLICY?'bad':a>POLICY-30?'warn':'ok';
+  return`<button class="it" data-key="${esc(k.id)}"><span class="ico">${ic(k.hw?'chip':'key')}</span><span class="tx"><span class="t1">${esc(k.id)}</span><span class="t2">${k.def?'default · ':''}${k.retired?'retired · ':''}${esc(k.algo)} · ${a}d</span></span><span class="dot ${st}"></span></button>`}).join('');
+ const grps=[...new Set(targets.map(t=>t.grp))];
+ const tl=grps.map(g=>{const its=targets.filter(t=>t.grp==g&&m(t.name+t.addr));if(!its.length)return'';return`<div class="gh">${esc(g)} <span class="dim">${its.length}</span></div>`+its.map(t=>`<button class="it ${S.sel==t.id?'on':''}" data-sel="${esc(t.id)}"><span class="ico">${ic(KICON[t.kind])}</span><span class="tx"><span class="t1">${esc(t.name)}</span><span class="t2">${esc(t.addr)}</span></span><span class="dot ${S.exclude[t.id]?'ex':rowDot(t.id)||(t.id=='edge-gateway'&&!S.hkTrusted?'warn':'')}"></span></button>`).join('')}).join('');
+ $('side').innerHTML=`<div class="sc"><label class="srch">${ic('search')}<input id="q" placeholder="Filter keys and targets" value="${esc(S.q||'')}" aria-label="Filter"></label>
+ <div class="gh">Local keys <button data-act="gen" aria-label="Generate key">${ic('plus')}</button></div>${kl}
+ <div class="gh" style="margin-top:20px">Targets <button data-act="add" aria-label="Add target">${ic('plus')}</button></div>${tl}</div>
+ <div class="agent"><div><span class="dot ok"></span>ssh-agent running · launchd</div><div><span class="dot ok"></span>Keychain unlocked</div><div class="dim">Rust core · russh · keys never leave this Mac</div></div>`;
+ const qi=$('q');qi.oninput=e=>{S.q=e.target.value;renderSide();const n=$('q');n.focus();n.setSelectionRange(n.value.length,n.value.length)}}
+
+function renderHead(){const c=counts(),a=days(oldKey.created);
+ const pill=S.phase=='switched'?'<span class="pill ok">'+ic('check')+'Rotated</span>':S.phase=='running'?'<span class="pill ok">'+ic('rot')+'Rolling out</span>':S.phase=='done'&&c.bad?'<span class="pill warn">'+ic('alert')+c.bad+' need attention</span>':'<span class="pill bad">'+ic('alert')+'Rotation overdue</span>';
+ const hk=S.hkTrusted?'':'<span class="n">1</span>';
+ const nav=[['rotate','rot','Rotate'],['keys','key','Keys'],['targets','server','Targets'],['hosts','globe','Known hosts'+hk],['audit','list','Audit log']];
+ $('mh').innerHTML=`${pill}<div><h1>${esc(oldKey.id)} → ${esc(S.newKey?S.newKey.id:'new key')}</h1><div class="sub">${a} days old · policy ${POLICY} days · ${targets.length} targets</div></div>
+ <nav class="seg" aria-label="Views">${nav.map(([v,i,l])=>`<button class="${S.view==v?'on':''}" data-view="${v}">${ic(i)}${l}</button>`).join('')}</nav>
+ <div class="acts"><button class="tg ${S.dry?'on':''}" data-act="dry" ${S.phase=='running'?'disabled':''} aria-pressed="${S.dry}"><i></i>Dry run</button>${pbtn()}</div>`}
+const updHead=()=>{renderHead();renderSB();const p=$('prog');if(p){const c=counts(),n=c.tot-c.skip;p.innerHTML=`<span>${c.ok} / ${n}</span><span class="bar"><i style="width:${n?c.ok/n*100:0}%"></i></span>`}};
+
+function keyCard(k,kind){const a=days(k.created),pct=Math.min(100,a/(POLICY*4)*100),col=a>POLICY?'var(--r)':a>POLICY-30?'var(--a)':'var(--g)';
+ return`<div class="kc ${kind}"><div class="lab">${kind=='old'?(S.phase=='switched'?'Retired':'Current default'):(S.phase=='switched'?'Default':'New key')} ${kind=='old'&&S.phase!='switched'?'<span class="tag r">'+a+'d old</span>':''}${kind=='new'?'<span class="tag g">'+esc(k.src)+'</span>':''}</div>
+ <pre class="art" aria-label="Randomart">${esc(art(k.by,k.algo+' '+k.bits))}</pre>
+ <div class="nm">${esc(k.id)}</div><div class="fp">${esc(k.fp)}</div>
+ <dl><dt>Type</dt><dd>${esc(k.algo)} ${k.bits}</dd><dt>Comment</dt><dd>${esc(k.comment)}</dd><dt>Created</dt><dd>${k.created}</dd><dt>Stored</dt><dd>${esc(k.src)}</dd></dl>
+ ${kind=='old'?`<div class="meter" title="Age against the ${POLICY}-day policy"><i style="width:${pct}%;background:${col}"></i><b style="left:25%"></b></div>`:''}</div>`}
+
+function vRotate(){const c=counts(),n=c.tot-c.skip,lock=S.phase!='plan';
+ const algos=['ED25519','ED25519-SK','ECDSA P-256','RSA 4096'];
+ const nk=S.newKey?keyCard(S.newKey,'new'):`<div class="kc empty">${ic('key')}<div><b style="color:var(--ink)">No replacement key yet</b><br>Generate one here. Nothing is sent anywhere until you start the rollout.</div><button class="btn pri" data-act="gen">${ic('key')}Generate ${esc(S.algo)} key</button></div>`;
+ const rows=targets.map(t=>{const r=S.rows[t.id];const act=r.st=='fail'?`<button class="btn sm" data-retry="${t.id}">${ic('rot')}Retry</button>`:r.st=='block'?(S.hkTrusted?`<button class="btn sm warn" data-retry="${t.id}">${ic('play')}Resume</button>`:`<button class="btn sm warn" data-view="hosts">Review host key</button>`):'';
+  const pc=r.st=='ok'?'ok':r.st=='dry'?'mut':r.st=='fail'?'bad':r.st=='block'?'warn':'mut';
+  return`<tr class="${S.sel==t.id?'sel':''}" data-sel="${t.id}"><td class="tg0"><div class="tn"><span class="ico">${ic(KICON[t.kind])}</span><span><b>${esc(t.name)}</b><small>${esc(t.addr)}</small></span></div></td><td class="via">${esc(t.via)}</td>
+  ${STG.map((s,i)=>{const cs=cellState(r,i);return`<td class="st ${i==0?'f':''} ${i==STG.length-1?'l':''} ${cs=='ok'||cs=='dry'?'dn':''}">${cell(cs)}</td>`}).join('')}
+  <td class="rs">${act||`<span class="pill ${pc}">${esc(r.msg)}</span>`}</td></tr>`}).join('');
+ const sw=S.phase=='done'&&!S.dry&&c.ok?vSwitch(c):S.phase=='switched'?`<div class="alert ok">${ic('shield')}<div><h3>Rotation complete</h3><p>${esc(S.newKey.id)} is your default key on this Mac and on ${c.ok} targets. ${esc(oldKey.id)} is retired to ~/.ssh/retired/ and will be purged on 2027-01-08. Next rotation due 2027-06-07.</p></div></div>`:'';
+ return`${sw}<section class="card"><div class="ch"><h3>Key swap</h3><span class="muted" style="font-size:13px">The old key stays valid until the new one is verified on each target.</span></div>
+ <div class="swap">${keyCard(oldKey,'old')}<div class="arr">${ic('arrow')}</div>${nk}
+ <div class="opts"><div class="grp"><span>Algorithm</span><div class="mini">${algos.map(a=>`<button class="${S.algo==a?'on':''}" data-algo="${a}" ${S.newKey?'disabled':''}>${a}</button>`).join('')}</div></div>
+ <div class="grp"><span>Remove old key</span><select class="sel" id="grace" ${lock?'disabled':''}><option value="none" ${S.grace=='none'?'selected':''}>right after verify</option><option value="24h" ${S.grace=='24h'?'selected':''}>after 24 h grace</option><option value="7d" ${S.grace=='7d'?'selected':''}>after 7 days</option></select></div>
+ <button class="tg ${S.kc?'on':''}" data-act="kc" ${S.newKey?'disabled':''}><i></i>Passphrase in Keychain</button>
+ ${S.newKey&&S.phase=='plan'?`<button class="btn sm" data-act="discard">${ic('undo')}Discard key</button>`:''}</div></div></section>
+ <section class="card"><div class="ch"><h3>Rollout</h3><span class="prog" id="prog"><span>${c.ok} / ${n}</span><span class="bar"><i style="width:${n?c.ok/n*100:0}%"></i></span></span><div class="r">${S.dry?'<span class="pill mut">dry run · nothing is written</span>':''}${pbtn('sm')}</div></div>
+ <div class="scroll"><table class="mx"><thead><tr><th>Target</th><th style="text-align:left">Method</th>${STG.map(s=>`<th>${s}</th>`).join('')}<th></th></tr></thead><tbody id="mxb">${rows}</tbody></table></div>
+ <p class="note">${ic('shield')}<span>Lockout guard: if any step fails, that target keeps the old key and Rotator stops there. Remote files are backed up before every write; up to 3 targets run in parallel.</span></p></section>
+ <section class="card"><div class="ch"><h3>${ic('term')} Console</h3><div class="r"><span class="dim mono">~/.local/share/rotator/rotator.log</span></div></div><div class="term" id="term">${S.log.map(logLine).join('')}<div><span class="cur"></span></div></div></section>`}
+
+function vSwitch(c){const nk=S.newKey;return`<section class="card" style="border-color:var(--gd)"><div class="ch"><h3>Switch this Mac to the new key</h3><div class="r"><button class="btn pri sm" data-act="primary">${ic('shield')}Apply and reload agent</button></div></div>
+ <div class="swc"><div><div class="sum"><div><b style="color:var(--g)">${c.ok}</b><span>targets verified</span></div><div><b style="color:${c.bad?'var(--a)':'var(--mut)'}">${c.bad}</b><span>need attention</span></div><div><b>${c.skip}</b><span>excluded</span></div></div>
+ <h4>~/.ssh/config</h4><div class="diff"><div class="h">@@ Host * @@</div><div class="d">-  IdentityFile ~/.ssh/id_ed25519</div><div class="a">+  IdentityFile ~/.ssh/${esc(nk.id)}</div><div>   IdentitiesOnly yes</div><div>   AddKeysToAgent yes</div><div>   UseKeychain yes</div></div></div>
+ <div><h4>Also on apply</h4><ul class="chk"><li>${ic('check')}<span>Reload ssh-agent: drop ${esc(oldKey.id)}, add ${esc(nk.id)}</span></li><li>${ic('check')}<span>Point git commit signing at the new public key</span></li><li>${ic('check')}<span>Move ${esc(oldKey.id)} to ~/.ssh/retired/ for 30 days, then shred</span></li><li>${ic('check')}<span>Schedule next rotation for 2027-06-07</span></li>${c.bad?`<li style="color:var(--a)">${ic('alert')}<span>${c.bad} target${c.bad>1?'s':''} still accept only the old key. Keep it loaded until you fix ${c.bad>1?'them':'it'}.</span></li>`:''}</ul></div></div></section>`}
+
+function updRow(id){if(S.view=='rotate'){const tr=document.querySelector(`#mxb tr[data-sel="${id}"]`);if(tr){const tmp=document.createElement('tbody');tmp.innerHTML=vRotateRow(id);tr.replaceWith(tmp.firstElementChild)}}renderSideDots();if(S.sel==id)renderInsp();updHead()}
+function vRotateRow(id){const h=vRotate();const m=h.match(new RegExp(`<tr class="[^"]*" data-sel="${id}">[\\s\\S]*?</tr>`));return m?m[0]:''}
+function renderSideDots(){document.querySelectorAll('#side [data-sel]').forEach(b=>{const d=b.querySelector('.dot');const id=b.dataset.sel;d.className='dot '+(S.exclude[id]?'ex':rowDot(id)||(id=='edge-gateway'&&!S.hkTrusted?'warn':''))})}
+
+function vKeys(){return`<div class="alert">${ic('alert')}<div><h3>2 keys break policy</h3><p>id_ed25519 is 643 days old and is the default on 9 targets. id_rsa is RSA 2048 and still accepted on 2 servers. Rotate the first, retire the second.</p></div><div class="btns"><button class="btn pri sm" data-view="rotate">${ic('rot')}Rotate id_ed25519</button><button class="btn sm">Plan id_rsa retirement</button></div></div>
+ <section class="card"><div class="ch"><h3>Local keys</h3><span class="muted" style="font-size:13px">Found in ~/.ssh, ssh-agent, 1Password agent and FIDO2 devices</span><div class="r"><button class="btn sm" data-act="gen">${ic('plus')}New key</button></div></div>
+ <div class="scroll"><table class="tbl stack"><thead><tr><th>Key</th><th>Type</th><th>Fingerprint</th><th>Age vs ${POLICY}-day policy</th><th>Used on</th><th>Status</th></tr></thead><tbody>
+ ${keys.map(k=>{const a=days(k.created),col=k.retired?'var(--dim)':a>POLICY?'var(--r)':a>POLICY-30?'var(--a)':'var(--g)';const st=k.retired?'<span class="tag">retired</span>':k.weak?'<span class="tag r">weak · RSA 2048</span>':a>POLICY?'<span class="tag r">overdue</span>':a>POLICY-30?'<span class="tag a">due in '+(POLICY-a)+'d</span>':'<span class="tag g">healthy</span>';
+ return`<tr><td data-l="Key"><div class="tn"><span class="ico">${ic(k.hw?'chip':'key')}</span><span><b>${esc(k.id)} ${k.def?'<span class="tag g">default</span>':''}</b><small>${esc(k.comment)} · ${esc(k.src)}</small></span></div></td><td data-l="Type" class="mono">${esc(k.algo)} ${k.bits}</td><td data-l="Fingerprint" class="fpc">${esc(short(k.fp))}</td>
+ <td data-l="Age"><div class="age"><div class="meter"><i style="width:${Math.min(100,a/(POLICY*2)*100)}%;background:${col}"></i><b style="left:50%"></b></div><span>${a} days</span></div></td><td data-l="Used on" class="mono">${k.used} targets</td><td data-l="Status">${st}</td></tr>`}).join('')}</tbody></table></div>
+ <p class="note">${ic('clock')}<span>The tick on each bar is the ${POLICY}-day limit. Rotator warns 30 days ahead and can open a rotation automatically on schedule.</span></p></section>`}
+
+function vTargets(){return`<div class="tgrid">${targets.map(t=>{const r=S.rows[t.id];const has=r.stage>=2&&r.st!='skip',gone=r.stage>=4&&S.grace=='none';
+ return`<div class="tc ${S.sel==t.id?'on':''}" data-sel="${t.id}" role="button" tabindex="0"><div class="top"><span class="tn"><span class="ico">${ic(KICON[t.kind])}</span><span><b>${esc(t.name)}</b><small>${esc(t.addr)}</small></span></span><span class="dot ${S.exclude[t.id]?'ex':rowDot(t.id)}" style="margin-left:auto"></span></div>
+ <div class="ks">${gone?'':'<span class="tag '+(has?'a':'r')+'">'+esc(oldKey.id)+'</span>'}${has?'<span class="tag g">'+esc(S.newKey.id)+'</span>':''}${t.tags.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}${S.exclude[t.id]?'<span class="tag">excluded</span>':''}</div>
+ <div class="kv"><span>${esc(t.via)}</span><span>${r.st=='ok'?'rotated today':t.id=='edge-gateway'&&!S.hkTrusted?'host key changed':'last rotated 2025-03'}</span></div></div>`}).join('')}
+ <button class="tc add" data-act="add">${ic('plus')}<b>Add target</b><span style="font-size:13px">Server, Git host or cloud account</span></button></div>`}
+
+function vHosts(){const rows=targets.filter(t=>t.kind!='cloud').map(t=>({h:t.kind=='git'?(t.id=='gitlab'?'gitlab.acme.internal':'github.com'):t.name+' ('+t.addr.split('@')[1].split(':')[0]+')',fp:t.id=='edge-gateway'&&S.hkTrusted?EDGE_NEW:t.hk,st:t.id=='edge-gateway'&&!S.hkTrusted?'changed':'ok',seen:t.id=='edge-gateway'?(S.hkTrusted?'2026-12-09':'2026-11-02'):t.kind=='git'?'2023-04-11':'2024-09-'+(10+t.name.length)}));
+ const uniq=rows.filter((r,i)=>rows.findIndex(x=>x.h==r.h)==i);
+ const all=uniq.concat(S.pruned?[]:staleHosts.map(s=>({h:s.h,fp:fp(),st:'stale',seen:'2023-02-0'+(s.h.length%9+1),note:s.a})));
+ const edge=T('edge-gateway');
+ return`${S.hkTrusted?`<div class="alert ok">${ic('shield')}<div><h3>edge-gateway host key updated</h3><p>The new key is pinned in known_hosts and the old line is kept as a comment for audit. Resume edge-gateway in the rollout.</p></div></div>`:`<div class="alert">${ic('alert')}<div><h3>edge-gateway is presenting a different host key</h3><p>Rotator stopped before authenticating, so no key was sent. Either the server was rebuilt, or someone is intercepting the connection. Check the fingerprint on the server's own console before trusting it.</p>
+ <div class="cmp"><div><span>Pinned 2026-11-02</span><code>ssh-ed25519 ${esc(edge.hk)}</code></div><div><span>Presented 2026-12-08</span><code style="color:var(--a)">ssh-ed25519 ${esc(EDGE_NEW)}</code></div></div>
+ <p>On the server console run <code class="inl">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> and compare.</p></div>
+ <div class="btns"><button class="btn warn" data-act="trust">${ic('check')}It matches · trust new key</button><button class="btn" data-act="keepblock">Keep blocked</button></div></div>`}
+ <section class="card"><div class="ch"><h3>~/.ssh/known_hosts</h3><span class="muted" style="font-size:13px">${all.length} entries</span><div class="r"><button class="tg ${S.hashed?'on':''}" data-act="hash"><i></i>Hash hostnames</button>${S.pruned?'':`<button class="btn sm" data-act="prune">Prune ${staleHosts.length} stale</button>`}<button class="btn sm" data-act="rescan">${ic('rot')}Rescan</button></div></div>
+ <div class="scroll"><table class="tbl stack"><thead><tr><th>Host</th><th>Key</th><th>Fingerprint</th><th>Pinned</th><th>Status</th></tr></thead><tbody>
+ ${all.map(r=>`<tr><td data-l="Host" class="mono">${S.hashed?'<span class="dim">|1|'+esc(r.fp.slice(8,16))+'…</span> ':''}${esc(r.h)}</td><td data-l="Key" class="mono">ssh-ed25519</td><td data-l="Fingerprint" class="fpc">${esc(short(r.fp))}</td><td data-l="Pinned" class="mono">${r.seen}</td><td data-l="Status">${r.st=='changed'?'<span class="tag a">changed</span>':r.st=='stale'?'<span class="tag">stale · '+esc(r.note)+'</span>':'<span class="tag g">verified</span>'}</td></tr>`).join('')}</tbody></table></div>
+ <p class="note">${ic('shield')}<span>Rotator never runs with StrictHostKeyChecking=no. A changed host key always stops the rollout for that target.</span></p></section>`}
+
+function vAudit(){const ck=k=>k=='ok'?'ok':k=='block'?'block':k=='run'?'dry':'';return`<section class="card"><div class="ch"><h3>Audit log</h3><span class="muted" style="font-size:13px">Append-only, signed with the device key</span><div class="r"><button class="btn sm">Export JSON</button></div></div>
+ <ul class="tl">${S.audit.map(e=>`<li><time>${esc(e.t)}</time><span class="c ${ck(e.k)}">${e.k=='ok'?ic('check'):e.k=='block'?'!':e.k=='run'?ic('play'):''}</span><div><b>${esc(e.a)}</b><p>${esc(e.d)}</p></div></li>`).join('')}</ul></section>`}
+
+function renderView(){const v=$('view');v.innerHTML=S.view=='rotate'?vRotate():S.view=='keys'?vKeys():S.view=='targets'?vTargets():S.view=='hosts'?vHosts():vAudit();const tm=$('term');if(tm)tm.scrollTop=tm.scrollHeight;const g=$('grace');if(g)g.onchange=e=>{S.grace=e.target.value;log('mut','grace period → '+S.grace)}}
+
+function renderInsp(){const t=T(S.sel);if(!t){$('insp').innerHTML='';return}const r=S.rows[t.id],nk=S.newKey;
+ const ak=[];const dry=S.dry?' (dry run)':'';
+ if(t.kind=='server'){ak.push({k:'old',c:oldKey.comment,f:oldKey.fp,l:'old',tag:r.stage>=4?(S.grace=='none'?'removed':'expires '+S.grace):'to replace'});ak.push({c:'ci@runner',f:keys[2].fp,tag:'other'});if(t.id=='prod-web-01'||t.id=='db-master-hk')ak.push({c:'old-macbook',f:keys[3].fp,tag:'weak rsa',w:1});}
+ else{ak.push({k:'old',c:oldKey.comment+(t.kind=='cloud'?' (project key)':' · auth'),f:oldKey.fp,tag:r.stage>=4?(S.grace=='none'?'removed':'expires '+S.grace):'to replace'});if(t.tags.includes('signing'))ak.push({c:oldKey.comment+' · signing',f:oldKey.fp,tag:'signing'});ak.push({c:'yubikey-5c',f:keys[1].fp,tag:'other'})}
+ if(nk&&r.stage>=2&&r.st!='skip')ak.unshift({k:'new',c:nk.comment,f:nk.fp,tag:'added'+dry});
+ const lbl=t.kind=='server'?'~/.ssh/authorized_keys':t.kind=='git'?'Account SSH keys':'Project SSH keys';
+ $('insp').innerHTML=`<div class="ih"><span class="ico">${ic(KICON[t.kind])}</span><div><h2>${esc(t.name)}</h2><small>${esc(t.addr)}</small></div><button class="ib x" data-act="closeinsp" aria-label="Close">${ic('x')}</button></div>
+ <div class="is"><h4>Rotation <span class="pill ${r.st=='ok'?'ok':r.st=='fail'?'bad':r.st=='block'?'warn':'mut'}">${esc(r.msg)}</span></h4><div class="stg">${STG.map((s,i)=>`<div>${cell(cellState(r,i))}<span>${s}</span></div>`).join('')}</div></div>
+ <div class="is"><h4>${lbl} <span class="dim mono">${ak.filter(x=>x.tag!='removed').length} keys</span></h4><div class="ak">${ak.map(x=>`<div class="${x.tag=='removed'?'rm':''} ${x.k=='new'?'nw':''}"><span>${esc(x.c)}</span><span class="tag ${x.k=='new'?'g':x.k=='old'?'a':x.w?'r':''}">${esc(x.tag)}</span><em>${esc(short(x.f))}</em></div>`).join('')}</div></div>
+ <div class="is"><h4>Connection</h4><dl class="kvs"><dt>Method</dt><dd>${esc(t.via)}</dd><dt>Auth now</dt><dd>${esc(S.phase=='switched'&&r.st=='ok'?nk.id:oldKey.id)}</dd>${t.kind!='cloud'?`<dt>Host key</dt><dd style="color:${t.id=='edge-gateway'&&!S.hkTrusted?'var(--a)':'inherit'}">${esc(short(t.id=='edge-gateway'&&S.hkTrusted?EDGE_NEW:t.hk))}</dd>`:''}<dt>Last rotated</dt><dd>${r.st=='ok'?'2026-12-09':'2025-03-06'}</dd><dt>Backup</dt><dd>${t.kind=='server'?'authorized_keys.rotator.bak':'n/a · API'}</dd></dl></div>
+ <div class="is"><h4>Actions</h4><div class="ibt"><button class="btn sm" data-act="test">${ic('play')}Test login</button><button class="btn sm">${ic('term')}Open shell</button><button class="tg ${!S.exclude[t.id]?'on':''}" data-act="excl" ${S.phase=='running'?'disabled':''}><i></i>Include in rotation</button></div></div>`}
+
+function renderSB(){const c=counts();$('sb').innerHTML=`<span><span class="dot ${S.phase=='running'?'run':c.bad?'warn':'ok'}"></span>${S.phase=='running'?`Rotating · ${c.run} in flight · ${c.ok} done`:S.phase=='done'?`Rollout finished · ${c.ok} ok · ${c.bad} need attention`:S.phase=='switched'?'Default key switched':'Ready'}</span><span class="sp"></span><span class="hm">known_hosts · ${S.hkTrusted?'all verified':'1 changed'}</span><span class="hm">${keys.length} keys · ${targets.length} targets</span><span>v0.4.0</span>`}
+
+function renderAll(){renderTop();renderSide();renderHead();renderView();renderInsp();renderSB();$('side').classList.toggle('open',S.side);$('insp').classList.toggle('open',S.insp);$('scrim').classList.toggle('on',S.side||S.insp)}
+
+function modal(){$('layer').innerHTML=`<div class="ov" id="ov"><form class="modal" id="addf"><h3>Add target</h3><p>Rotator connects with your current key to read and update this target.</p>
+ <div class="fld"><label for="f-kind">Type</label><select id="f-kind"><option value="server">Server · authorized_keys over SSH</option><option value="git">Git host · API token</option><option value="cloud">Cloud account · API token</option></select></div>
+ <div class="fld"><label for="f-name">Name</label><input id="f-name" required placeholder="api-worker-03" autocomplete="off"></div>
+ <div class="fld"><label for="f-addr">Address</label><input id="f-addr" required placeholder="ubuntu@10.18.4.40:22" autocomplete="off"></div>
+ <div class="fld"><label for="f-grp">Group</label><input id="f-grp" value="Servers" autocomplete="off"></div>
+ <div class="mf"><button type="button" class="btn" data-act="closemodal">Cancel</button><button class="btn pri">${ic('plus')}Add and fetch host key</button></div></form></div>`;
+ $('f-kind').onchange=e=>{$('f-grp').value={server:'Servers',git:'Git hosts',cloud:'Cloud'}[e.target.value]};
+ $('addf').onsubmit=e=>{e.preventDefault();const kind=$('f-kind').value,name=$('f-name').value.trim(),addr=$('f-addr').value.trim(),grp=$('f-grp').value.trim()||'Servers';const id='t'+Date.now();
+  targets.push({id,name,kind,addr,via:kind=='server'?'authorized_keys over SSH':kind=='git'?'Git host API':'Cloud API',grp,tags:['new'],hk:fp()});S.rows[id]={stage:0,st:'idle',msg:'Waiting',tries:0};S.sel=id;
+  log('ok',`added target ${name} (${addr}) · host key pinned`);audit('ok','Target added · '+name,addr);$('layer').innerHTML='';toast('Added '+name);renderAll()};
+ setTimeout(()=>$('f-name').focus(),30)}
+
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act],[data-view],[data-sel],[data-algo],[data-retry],[data-key]');
+ if(!el){if(e.target.id=='ov')$('layer').innerHTML='';return}
+ if(el.id=='menuBtn')return;
+ const d=el.dataset;
+ if(d.retry){e.stopPropagation();retry(d.retry);return}
+ if(d.view){S.view=d.view;S.side=false;renderAll();return}
+ if(d.algo){S.algo=d.algo;renderView();return}
+ if(d.key){S.view='keys';S.side=false;renderAll();return}
+ if(d.sel){S.sel=d.sel;S.side=false;S.insp=innerWidth<=1180;renderAll();return}
+ const a=d.act;
+ if(a=='primary'){const p=primary();p.f&&p.f()}
+ else if(a=='gen'){if(S.newKey){S.view='rotate';renderAll()}else{S.view='rotate';gen()}}
+ else if(a=='discard'){log('mut','discarded '+S.newKey.id+' (shredded)');S.newKey=null;renderAll()}
+ else if(a=='dry'){S.dry=!S.dry;if(S.phase=='done'){S.phase='plan';resetRows()}renderAll()}
+ else if(a=='kc'){S.kc=!S.kc;renderView()}
+ else if(a=='trust'){S.hkTrusted=true;log('ok','known_hosts: edge-gateway re-pinned to '+short(EDGE_NEW)+' (old line kept as comment)');audit('ok','Host key trusted · edge-gateway','Fingerprint confirmed on server console.');toast('edge-gateway host key trusted');renderAll()}
+ else if(a=='keepblock'){S.view='rotate';renderAll()}
+ else if(a=='prune'){S.pruned=true;log('ok','known_hosts: pruned 3 stale entries (backup known_hosts.rotator.bak)');audit('ok','known_hosts pruned','3 unreachable hosts removed.');renderAll()}
+ else if(a=='hash'){S.hashed=!S.hashed;renderView()}
+ else if(a=='rescan'){log('mut','$ ssh-keyscan -t ed25519 '+targets.filter(t=>t.kind=='server').map(t=>t.addr.split('@')[1].split(':')[0]).join(' '));toast('Rescanned 5 hosts');renderView()}
+ else if(a=='add'){modal()}
+ else if(a=='closemodal'){$('layer').innerHTML=''}
+ else if(a=='closeinsp'){S.insp=false;renderAll()}
+ else if(a=='excl'){S.exclude[S.sel]=!S.exclude[S.sel];const r=S.rows[S.sel];if(S.phase=='plan'){r.st=S.exclude[S.sel]?'skip':'idle';r.msg=S.exclude[S.sel]?'Excluded':'Waiting'}renderAll()}
+ else if(a=='test'){const t=T(S.sel),r=S.rows[S.sel];const k=S.newKey&&r.stage>=2?S.newKey.id:oldKey.id;if(t.id=='edge-gateway'&&!S.hkTrusted)log('warn',`${t.name}: test refused, host key mismatch`);else if(t.id=='k8s-worker-02'&&r.tries<1&&r.st!='ok')log('err',`${t.name}: test login timed out`);else log('ok',`${t.name}: test login with ${k} ✓ (${(80+R()*140)|0} ms)`);if(S.view!='rotate')toast('Result written to console')}
+});
+document.addEventListener('keydown',e=>{if(e.key=='Escape'){$('layer').innerHTML='';S.side=false;S.insp=false;renderAll()}if(e.key=='Enter'&&e.target.classList?.contains('tc')){e.target.click()}});
+$('menuBtn').onclick=()=>{S.side=!S.side;S.insp=false;renderAll()};
+$('scrim').onclick=()=>{S.side=false;S.insp=false;renderAll()};
+renderAll();
+}
+</script>
+</body>
+</html>
