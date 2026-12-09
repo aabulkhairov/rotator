@@ -141,7 +141,7 @@ impl Target for GithubTarget {
                 }
                 Ok(format!("{dry}{}: removed {} key(s) matching {}", self.id, stale.len(), old.id))
             }
-            Stage::HostKey => host_key_stage("github.com", 22).await,
+            Stage::HostKey => host_key_stage("github.com", 22, None).await,
         }
     }
 }

@@ -62,7 +62,12 @@ export function RotateView({ a, onSelect }: { a: AppModel; onSelect: (id: string
       <section className="card">
         <div className="ch"><h3>Key swap</h3><span className="muted" style={{ fontSize: 13 }}>The old key stays valid until the new one is verified on each target.</span></div>
         <div className="swap">
-          <KeyCard k={a.oldKey} kind="old" label={a.oldKey.isDefault ? "Current default" : "Old key"} tag={`${a.oldKey.ageDays ?? 0}d old`} />
+          <div style={{ display: "grid", gap: 10 }}>
+            <KeyCard k={a.oldKey} kind="old" label={a.oldKey.isDefault ? "Current default" : "Old key"} tag={`${a.oldKey.ageDays ?? 0}d old`} />
+            {a.isLocked(a.oldKey) && (
+              <div className="lockbar"><Icon name="lock" /><span>Locked: Rotator logs in with this key, so load it into ssh-agent first.</span><button className="btn sm warn" onClick={() => a.setUnlockFor(a.oldKey!.id)}>Unlock</button></div>
+            )}
+          </div>
           <div className="arr"><Icon name="arrow" /></div>
           {a.newKey ? (
             <KeyCard k={a.newKey} kind="new" label="New key" tag={a.newKey.encrypted ? "passphrase set" : "no passphrase"} />

@@ -3,10 +3,13 @@
 //! The Tauri shell only translates between this crate and the UI, so all of the
 //! logic here can be unit-tested without a window.
 
+pub mod agent;
 pub mod audit;
 pub mod authorized_keys;
 pub mod error;
 pub mod github;
+pub mod history;
+pub mod inspect;
 pub mod keys;
 pub mod known_hosts;
 pub mod paths;

@@ -11,8 +11,10 @@ import { KeysView } from "./views/Keys";
 import { TargetsView } from "./views/Targets";
 import { HostsView } from "./views/Hosts";
 import { AuditView } from "./views/Audit";
+import { ServerView } from "./views/Server";
+import { HistoryView } from "./views/History";
 
-export type View = "rotate" | "keys" | "targets" | "hosts" | "audit";
+export type View = "rotate" | "server" | "keys" | "targets" | "hosts" | "history" | "audit";
 
 function useApp() {
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -21,6 +23,8 @@ function useApp() {
   const [hosts, setHosts] = useState<KnownHost[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [agent, setAgent] = useState<string[]>([]);
+  const [unlockFor, setUnlockFor] = useState<string | null>(null);
 
   const [view, setView] = useState<View>("rotate");
   const [sel, setSel] = useState<string | null>(null);
@@ -48,8 +52,8 @@ function useApp() {
 
   const reload = useCallback(async () => {
     try {
-      const [o, k, t, h, a] = await Promise.all([api.overview(), api.scanKeys(), api.listTargets(), api.listKnownHosts(), api.readAudit()]);
-      setOverview(o); setKeys(k); setTargets(t); setHosts(h); setAudit(a);
+      const [o, k, t, h, a, ag] = await Promise.all([api.overview(), api.scanKeys(), api.listTargets(), api.listKnownHosts(), api.readAudit(), api.agentStatus()]);
+      setOverview(o); setKeys(k); setTargets(t); setHosts(h); setAudit(a); setAgent(ag);
       return { k, t };
     } catch (e) { fail(e); return null; }
   }, [fail]);
@@ -80,6 +84,8 @@ function useApp() {
     return () => { off.then((f) => f()); };
   }, [reload, push]);
 
+  /** Has a passphrase and isn't in ssh-agent, so non-interactive ssh can't use it. */
+  const isLocked = (k: KeyInfo) => k.encrypted === true && !agent.includes(k.fingerprint);
   const oldKey = keys.find((k) => k.id === oldId) ?? null;
   const newKey = keys.find((k) => k.id === newId) ?? null;
   const ids = targets.map((t) => t.id);
@@ -134,7 +140,7 @@ function useApp() {
     overview, keys, targets, hosts, audit, error, setError, view, setView, sel, setSel, q, setQ, exclude, setExclude,
     oldId, setOldId, newId, setNewId, oldKey, newKey, algo, setAlgo, name, setName, pass, setPass, busy,
     dry, setDry, phase, rows, c, hostIssues, plan, log, push, reload, generate, start, applySwitch, primary, fail,
-    setTargets,
+    setTargets, agent, setAgent, isLocked, unlockFor, setUnlockFor,
   };
 }
 
@@ -167,9 +173,11 @@ export default function App() {
         <div className="view">
           {a.error && <div className="errbar"><Icon name="alert" />{a.error}<button className="btn sm" onClick={() => a.setError(null)}>Dismiss</button></div>}
           {a.view === "rotate" && <RotateView a={a} onSelect={select} />}
+          {a.view === "server" && <ServerView a={a} />}
           {a.view === "keys" && <KeysView a={a} />}
           {a.view === "targets" && <TargetsView a={a} onSelect={select} />}
           {a.view === "hosts" && <HostsView a={a} />}
+          {a.view === "history" && <HistoryView a={a} />}
           {a.view === "audit" && <AuditView a={a} />}
         </div>
       </main>
@@ -183,6 +191,7 @@ export default function App() {
         <span className="hm">{a.keys.length} keys · {a.targets.length} targets</span>
         <span>v0.1.0</span>
       </footer>
+      {a.unlockFor && <UnlockModal a={a} keyId={a.unlockFor} />}
       <div className={`scrim ${side || insp ? "on" : ""}`} onClick={() => { setSide(false); setInsp(false); }} />
     </div>
   );
@@ -249,7 +258,7 @@ function Header({ a }: { a: AppModel }) {
     : a.phase === "done" && a.c.bad ? <span className="pill warn"><Icon name="alert" />{a.c.bad} need attention</span>
     : age > POLICY_DAYS ? <span className="pill bad"><Icon name="alert" />Rotation overdue</span>
     : <span className="pill mut"><Icon name="clock" />Due in {Math.max(0, POLICY_DAYS - age)}d</span>;
-  const nav: [View, IconName, string][] = [["rotate", "rot", "Rotate"], ["keys", "key", "Keys"], ["targets", "server", "Targets"], ["hosts", "globe", "Known hosts"], ["audit", "list", "Audit log"]];
+  const nav: [View, IconName, string][] = [["rotate", "rot", "Rotate"], ["server", "search", "Inspect"], ["keys", "key", "Keys"], ["targets", "server", "Targets"], ["hosts", "globe", "Known hosts"], ["history", "clock", "Key history"], ["audit", "list", "Audit log"]];
   const issues = Object.keys(a.hostIssues).length;
   return (
     <div className="mh">
@@ -304,10 +313,50 @@ function Inspector({ a, open, onClose }: { a: AppModel; open: boolean; onClose: 
       <div className="is">
         <h4>Actions</h4>
         <div className="ibt">
+          {t.kind === "ssh" && <button className="btn sm pri" onClick={() => { a.setView("server"); onClose(); }}><Icon name="search" />Inspect server</button>}
           <button className={`tg ${!a.exclude[t.id] ? "on" : ""}`} disabled={a.phase === "running"} onClick={() => a.setExclude({ ...a.exclude, [t.id]: !a.exclude[t.id] })}><i />Include in rotation</button>
           {(r.st === "fail" || r.st === "block") && <button className="btn sm" disabled={a.phase === "running"} onClick={() => a.start([t.id])}><Icon name="rot" />Retry</button>}
         </div>
       </div>
     </aside>
+  );
+}
+
+const LIFETIMES: [string, number | null][] = [["Until logout", null], ["1 hour", 3600], ["8 hours", 28800]];
+
+function UnlockModal({ a, keyId }: { a: AppModel; keyId: string }) {
+  const k = a.keys.find((x) => x.id === keyId);
+  const [keychain, setKeychain] = useState(false);
+  const [life, setLife] = useState(0);
+  const [waiting, setWaiting] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (!k) return null;
+  const close = () => a.setUnlockFor(null);
+  const go = async () => {
+    setWaiting(true); setErr(null);
+    try {
+      const loaded = await api.unlockKey(k.id, { keychain, lifetimeSecs: LIFETIMES[life][1] });
+      a.setAgent(loaded);
+      a.push("ok", `ssh-agent: ${k.id} unlocked${keychain ? ", passphrase saved in Keychain" : ""}`);
+      close();
+    } catch (e) { setErr(String(e)); } finally { setWaiting(false); }
+  };
+  return (
+    <div className="ov" onClick={(e) => e.target === e.currentTarget && !waiting && close()}>
+      <div className="modal" role="dialog" aria-labelledby="unlock-h">
+        <h3 id="unlock-h">Unlock {k.id}</h3>
+        <p>macOS will show its own password dialog. The passphrase goes from that dialog straight to ssh-add and into ssh-agent; Rotator never sees it and stores nothing.</p>
+        <div className="fld"><label>Key</label><div className="mono">{k.algorithm} {k.bits} · {k.fingerprint}</div></div>
+        <div className="fld"><label htmlFor="life">Keep it loaded</label>
+          <select id="life" value={life} onChange={(e) => setLife(Number(e.target.value))}>{LIFETIMES.map(([l], i) => <option key={l} value={i}>{l}</option>)}</select>
+        </div>
+        <button className={`tg ${keychain ? "on" : ""}`} onClick={() => setKeychain(!keychain)} aria-pressed={keychain}><i />Also save the passphrase in the macOS Keychain</button>
+        {err && <div className="errbar" style={{ marginTop: 14, marginBottom: 0 }}><Icon name="alert" />{err}</div>}
+        <div className="mf" style={{ marginTop: 18 }}>
+          <button className="btn" disabled={waiting} onClick={close}>Cancel</button>
+          <button className="btn pri" disabled={waiting} onClick={go}><Icon name="lock" />{waiting ? "Waiting for the password dialog…" : "Unlock…"}</button>
+        </div>
+      </div>
+    </div>
   );
 }

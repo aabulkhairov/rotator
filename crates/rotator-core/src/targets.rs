@@ -42,6 +42,9 @@ pub enum TargetKind {
         user: String,
         #[serde(default = "default_port")]
         port: u16,
+        /// Remote authorized_keys path, if sshd uses a non-default AuthorizedKeysFile.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        authorized_keys: Option<String>,
     },
     /// A GitHub account. The token comes from `token_env`, or from `gh auth token`.
     Github {
@@ -61,7 +64,7 @@ impl TargetConfig {
 
     pub fn address(&self) -> String {
         match &self.kind {
-            TargetKind::Ssh { host, user, port } => format!("{user}@{host}:{port}"),
+            TargetKind::Ssh { host, user, port, .. } => format!("{user}@{host}:{port}"),
             TargetKind::Github { .. } => "git@github.com".into(),
         }
     }
@@ -159,7 +162,7 @@ token_env = "GH_ROTATOR"
             id: "a".into(),
             name: None,
             group: Some("Servers".into()),
-            kind: TargetKind::Ssh { host: "h".into(), user: "u".into(), port: 22 },
+            kind: TargetKind::Ssh { host: "h".into(), user: "u".into(), port: 22, authorized_keys: None },
         };
         add(&p, t.clone()).unwrap();
         assert_eq!(load(&p).unwrap(), vec![t.clone()]);

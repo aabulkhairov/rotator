@@ -13,20 +13,52 @@ use crate::known_hosts;
 use crate::rollout::{Ctx, Stage, Target};
 use crate::{Error, Result};
 
-const READ_CMD: &str = "cat ~/.ssh/authorized_keys 2>/dev/null || true";
-/// Backs up, then replaces authorized_keys atomically with stdin.
-const WRITE_CMD: &str = "umask 077 && mkdir -p ~/.ssh && \
-    { [ ! -f ~/.ssh/authorized_keys ] || cp -p ~/.ssh/authorized_keys ~/.ssh/authorized_keys.rotator.bak; } && \
-    cat > ~/.ssh/authorized_keys.rotator.tmp && mv -f ~/.ssh/authorized_keys.rotator.tmp ~/.ssh/authorized_keys";
+pub const DEFAULT_AUTHORIZED_KEYS: &str = "~/.ssh/authorized_keys";
 
 pub struct SshTarget {
     pub id: String,
     pub host: String,
     pub user: String,
     pub port: u16,
+    /// Remote path of the authorized_keys file (`~/.ssh/authorized_keys` unless sshd is configured otherwise).
+    pub authorized_keys: String,
+    /// A known_hosts file to use instead of the user's (tests use a throwaway one).
+    pub known_hosts: Option<String>,
+    /// Extra `ssh` options, e.g. `-F none` or a custom `UserKnownHostsFile` (used by tests).
+    pub extra_opts: Vec<String>,
+}
+
+/// Only plain path characters, so the path can go into a remote shell command unquoted
+/// (unquoted so that a leading `~` still expands).
+pub fn valid_remote_path(p: &str) -> bool {
+    !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || "/._-~".contains(c))
 }
 
 impl SshTarget {
+    pub fn new(id: impl Into<String>, host: impl Into<String>, user: impl Into<String>, port: u16) -> Self {
+        Self {
+            id: id.into(),
+            host: host.into(),
+            user: user.into(),
+            port,
+            authorized_keys: DEFAULT_AUTHORIZED_KEYS.into(),
+            known_hosts: None,
+            extra_opts: vec![],
+        }
+    }
+
+    pub(crate) fn read_cmd(&self) -> String {
+        format!("cat {} 2>/dev/null || true", self.authorized_keys)
+    }
+
+    /// Backs up, then replaces the file atomically with stdin.
+    pub(crate) fn write_cmd(&self) -> String {
+        let f = &self.authorized_keys;
+        format!(
+            "umask 077 && mkdir -p \"$(dirname {f})\" && {{ [ ! -f {f} ] || cp -p {f} {f}.rotator.bak; }} && cat > {f}.rotator.tmp && mv -f {f}.rotator.tmp {f}"
+        )
+    }
+
     fn args(&self, identity: &str) -> Vec<String> {
         [
             "-o", "BatchMode=yes",
@@ -38,11 +70,16 @@ impl SshTarget {
         ]
         .iter()
         .map(|s| s.to_string())
+        .chain(self.known_hosts.iter().flat_map(|f| ["-o".to_string(), format!("UserKnownHostsFile={f}")]))
+        .chain(self.extra_opts.iter().cloned())
         .chain([format!("{}@{}", self.user, self.host)])
         .collect()
     }
 
-    async fn ssh(&self, identity: &str, remote: &str, stdin: Option<&str>) -> Result<String> {
+    pub(crate) async fn ssh(&self, identity: &str, remote: &str, stdin: Option<&str>) -> Result<String> {
+        if !valid_remote_path(&self.authorized_keys) {
+            return Err(Error::Config(format!("unsafe authorized_keys path {:?}", self.authorized_keys)));
+        }
         run_ssh(self.args(identity), remote, stdin, &self.host).await
     }
 }
@@ -80,18 +117,22 @@ pub(crate) fn classify(stderr: &str, host: &str) -> Error {
 }
 
 /// The known_hosts line for a host, via `ssh-keygen -F` (handles hashed names).
-pub async fn known_host_line(host: &str, port: u16) -> Result<Option<known_hosts::KnownHost>> {
+pub async fn known_host_line(host: &str, port: u16, file: Option<&str>) -> Result<Option<known_hosts::KnownHost>> {
     let name = if port == 22 { host.to_string() } else { format!("[{host}]:{port}") };
-    let out = Command::new("ssh-keygen")
-        .args(["-F", &name])
+    let mut c = Command::new("ssh-keygen");
+    c.args(["-F", &name]);
+    if let Some(f) = file {
+        c.args(["-f", f]);
+    }
+    let out = c
         .output()
         .await
         .map_err(|e| Error::Remote(format!("could not start ssh-keygen: {e}")))?;
     Ok(known_hosts::parse(&String::from_utf8_lossy(&out.stdout)).into_iter().next())
 }
 
-pub(crate) async fn host_key_stage(host: &str, port: u16) -> Result<String> {
-    match known_host_line(host, port).await? {
+pub(crate) async fn host_key_stage(host: &str, port: u16, file: Option<&str>) -> Result<String> {
+    match known_host_line(host, port, file).await? {
         Some(h) => Ok(format!(
             "{host}: host key {} {} pinned in known_hosts",
             h.key_type,
@@ -116,13 +157,13 @@ impl Target for SshTarget {
                 Ok(format!("{}: authenticated as {} with {}", self.id, self.user, old.id))
             }
             Stage::AddKey => {
-                let current = self.ssh(&old.path, READ_CMD, None).await?;
+                let current = self.ssh(&old.path, &self.read_cmd(), None).await?;
                 let (next, added) = authorized_keys::add(&current, &new.public_key)?;
                 if !added {
                     return Ok(format!("{}: {} already in authorized_keys", self.id, new.id));
                 }
                 if !ctx.dry_run {
-                    self.ssh(&old.path, WRITE_CMD, Some(&next)).await?;
+                    self.ssh(&old.path, &self.write_cmd(), Some(&next)).await?;
                 }
                 Ok(format!("{dry}{}: appended {} to ~/.ssh/authorized_keys (backup .rotator.bak)", self.id, new.id))
             }
@@ -135,19 +176,19 @@ impl Target for SshTarget {
             }
             Stage::RemoveOld => {
                 if ctx.dry_run {
-                    let current = self.ssh(&old.path, READ_CMD, None).await?;
+                    let current = self.ssh(&old.path, &self.read_cmd(), None).await?;
                     let n = current.lines().filter(|l| authorized_keys::line_blob(l) == Some(old.blob())).count();
                     return Ok(format!("{dry}{}: would remove {n} line(s) for {}", self.id, old.id));
                 }
                 // Read and write with the new key: if it can do this, it works.
-                let current = self.ssh(&new.path, READ_CMD, None).await?;
+                let current = self.ssh(&new.path, &self.read_cmd(), None).await?;
                 let (next, n) = authorized_keys::remove(&current, old.blob(), new.blob())?;
                 if n > 0 {
-                    self.ssh(&new.path, WRITE_CMD, Some(&next)).await?;
+                    self.ssh(&new.path, &self.write_cmd(), Some(&next)).await?;
                 }
                 Ok(format!("{}: removed {n} line(s) for {}", self.id, old.id))
             }
-            Stage::HostKey => host_key_stage(&self.host, self.port).await,
+            Stage::HostKey => host_key_stage(&self.host, self.port, self.known_hosts.as_deref()).await,
         }
     }
 }
@@ -168,10 +209,19 @@ mod tests {
 
     #[test]
     fn args_force_strict_host_checking() {
-        let t = SshTarget { id: "x".into(), host: "10.0.0.1".into(), user: "ops".into(), port: 2222 };
+        let t = SshTarget::new("x", "10.0.0.1", "ops", 2222);
         let a = t.args("/k");
         assert!(a.windows(2).any(|w| w == ["-o", "StrictHostKeyChecking=yes"]));
         assert!(a.windows(2).any(|w| w == ["-p", "2222"]));
         assert_eq!(a.last().unwrap(), "ops@10.0.0.1");
+    }
+
+    #[test]
+    fn remote_paths_are_restricted() {
+        assert!(valid_remote_path("~/.ssh/authorized_keys"));
+        assert!(valid_remote_path("/etc/ssh/keys/ops"));
+        assert!(!valid_remote_path("~/.ssh/a; rm -rf /"));
+        assert!(!valid_remote_path("$(id)"));
+        assert!(!valid_remote_path(""));
     }
 }

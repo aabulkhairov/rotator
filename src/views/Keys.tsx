@@ -19,7 +19,7 @@ export function KeysView({ a }: { a: AppModel }) {
         </div>
         {a.keys.length === 0 ? <div className="empty">No key pairs with a .pub file were found.</div> : (
           <div className="scroll"><table className="tbl stack">
-            <thead><tr><th>Key</th><th>Type</th><th>Fingerprint</th><th>Age vs {POLICY_DAYS}-day policy</th><th>Passphrase</th><th>Status</th></tr></thead>
+            <thead><tr><th>Key</th><th>Type</th><th>Fingerprint</th><th>Age vs {POLICY_DAYS}-day policy</th><th>Passphrase</th><th>ssh-agent</th><th>Status</th></tr></thead>
             <tbody>
               {a.keys.map((k) => {
                 const age = k.ageDays ?? 0;
@@ -35,6 +35,7 @@ export function KeysView({ a }: { a: AppModel }) {
                     <td data-l="Fingerprint" className="fpc" title={k.fingerprint}>{short(k.fingerprint)}</td>
                     <td data-l="Age"><div className="age"><div className="meter"><i style={{ width: `${Math.min(100, (age / (POLICY_DAYS * 2)) * 100)}%`, background: col }} /><b style={{ left: "50%" }} /></div><span>{k.ageDays ?? "?"} days</span></div></td>
                     <td data-l="Passphrase" className="mono">{k.encrypted == null ? "—" : k.encrypted ? "yes" : <span style={{ color: "var(--a)" }}>none</span>}</td>
+                    <td data-l="ssh-agent">{a.agent.includes(k.fingerprint) ? <span className="tag g">loaded</span> : a.isLocked(k) ? <button className="btn sm warn" onClick={() => a.setUnlockFor(k.id)}><Icon name="lock" />Unlock</button> : <span className="dim">not loaded</span>}</td>
                     <td data-l="Status">{st}</td>
                   </tr>
                 );

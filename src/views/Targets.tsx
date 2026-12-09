@@ -37,6 +37,8 @@ export function TargetsView({ a, onSelect }: { a: AppModel; onSelect: (id: strin
       a.setTargets(await api.addTarget(target));
       a.push("ok", `added target ${target.id}`);
       setId(""); setAddr(""); setTokenEnv("");
+      // A new server goes straight to the inspector so you can watch the first connection.
+      if (target.kind === "ssh") { a.setSel(target.id); a.setView("server"); }
     } catch (e) { setErr(String(e)); }
   };
 
