@@ -111,7 +111,7 @@ table{border-collapse:collapse;width:100%}
 .tn .ico{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;background:var(--pan3);border:1px solid var(--line2);color:var(--mut);flex:none}
 .tn b{font-weight:600;font-size:13.5px;display:block}
 .tn small{font:12px var(--mono);color:var(--dim)}
-.via{font-size:12.5px;color:var(--mut);text-align:left!important}
+.via{font-size:12.5px;color:var(--mut);text-align:left!important;white-space:normal!important;min-width:96px;max-width:130px}
 td.st{background:linear-gradient(var(--line2),var(--line2)) center/100% 2px no-repeat;padding:9px 0!important}
 td.st.f{background-size:50% 2px;background-position:right center}
 td.st.l{background-size:50% 2px;background-position:left center}
@@ -259,3 +259,8 @@ html.mac .tb{padding-left:86px}
 .tbl tr.picked td{background:var(--rbg)}
 .tbl input[type=checkbox]{width:16px;height:16px;accent-color:var(--r)}
 @media(max-width:900px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.step:nth-child(2){border-right:0}.step:nth-child(-n+2){border-bottom:1px solid var(--line)}}
+/* Rollout table fits the main column: stage headers wrap, actions stack. */
+.mx th:not(:first-child){white-space:normal;line-height:1.25;min-width:64px}
+.mx td.rs{white-space:normal;text-align:right;padding-right:14px;min-width:120px}
+.mx td.rs .btn{margin:2px 0}
+@media(max-width:1500px){.mx th:nth-child(2),.mx td.via{display:none}}

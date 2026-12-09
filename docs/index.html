@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rotator · rotate SSH keys everywhere, without locking yourself out</title>
+<meta name="description" content="Open-source desktop app that rotates your SSH keys across servers and GitHub: generates a new key, installs it, verifies it logs in, removes the old one and switches your machine over.">
+<meta property="og:title" content="Rotator · SSH key rotation, done safely">
+<meta property="og:description" content="Generate, install, verify, remove, switch. One visible, reversible run across your servers and GitHub. Rust + Tauri, MIT licensed.">
+<meta property="og:image" content="https://aabulkhairov.github.io/rotator/img/rollout.webp">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#080e0c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d1613'/%3E%3Cg fill='none' stroke='%233ddc97' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' transform='translate(4 4)'%3E%3Cpath d='M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9'/%3E%3Cpath d='M18.5 3v4.5H14M5.5 21v-4.5H10'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark;--bg:#080e0c;--pan:#0d1613;--pan2:#111d19;--pan3:#16251f;--line:#1b2a24;--line2:#26392f;--ink:#dbe8e1;--mut:#88a096;--dim:#5b7068;--g:#3ddc97;--gd:#1d6e4c;--gbg:rgba(61,220,151,.1);--a:#f2b84b;--r:#ff6b6b;--sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--g);text-decoration:none}
+a:hover{text-decoration:underline}
+img{max-width:100%;height:auto;display:block}
+code,pre{font-family:var(--mono)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* nav */
+nav{position:sticky;top:0;z-index:20;background:rgba(8,14,12,.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:28px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--ink);font-size:17px}
+.brand:hover{text-decoration:none}
+.logo{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--pan3);border:1px solid var(--gd);color:var(--g)}
+.logo .i{width:17px;height:17px}
+nav .links{display:flex;gap:22px;margin-left:auto;font-size:14.5px}
+nav .links a{color:var(--mut)}
+nav .links a:hover{color:var(--ink);text-decoration:none}
+.btn{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:10px;font-weight:600;font-size:15px;border:1px solid var(--line2);color:var(--ink);background:var(--pan2);white-space:nowrap}
+.btn:hover{text-decoration:none;border-color:var(--gd);background:var(--pan3)}
+.btn.pri{background:var(--g);border-color:var(--g);color:#05140d}
+.btn.pri:hover{background:#5ae6a8}
+.btn.sm{height:36px;padding:0 14px;font-size:14px}
+
+/* hero */
+.hero{padding:88px 0 40px;text-align:center;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-200px 0 auto;height:640px;background:radial-gradient(600px 300px at 50% 40%,rgba(61,220,151,.14),transparent 70%);pointer-events:none}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--g);border:1px solid var(--gd);background:var(--gbg);border-radius:99px;padding:5px 14px;position:relative}
+h1{font-size:clamp(38px,6vw,66px);line-height:1.06;letter-spacing:-.022em;margin:22px auto 0;max-width:900px;position:relative}
+h1 em{font-style:normal;color:var(--g)}
+.lede{font-size:clamp(17px,2vw,20px);color:var(--mut);max-width:700px;margin:22px auto 0;position:relative}
+.ctas{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:32px;position:relative}
+.meta{margin-top:18px;font-size:13.5px;color:var(--dim);position:relative}
+.shot{margin:56px auto 0;max-width:1180px;border-radius:14px;border:1px solid var(--line2);background:var(--pan);overflow:hidden;box-shadow:0 40px 120px rgba(0,0,0,.55),0 0 0 1px rgba(61,220,151,.05);position:relative}
+.shot .bar{display:flex;gap:8px;align-items:center;height:34px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--pan2)}
+.shot .bar i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.shot .bar i:nth-child(2){background:#febc2e}.shot .bar i:nth-child(3){background:#28c840}
+.shot .bar span{margin-left:auto;margin-right:auto;font-size:12.5px;color:var(--dim);transform:translateX(-30px)}
+.shot img{cursor:zoom-in}
+
+/* stages */
+.stages{display:grid;grid-template-columns:repeat(6,1fr);gap:0;margin:72px 0 0;text-align:left;border:1px solid var(--line);border-radius:14px;background:var(--pan);overflow:hidden}
+.stage{padding:22px 20px;border-right:1px solid var(--line);position:relative}
+.stage:last-child{border-right:0}
+.stage b{display:flex;align-items:center;gap:10px;font-size:15px}
+.stage .n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--g);color:var(--g);font:600 12.5px var(--mono);flex:none}
+.stage p{margin:10px 0 0;font-size:14px;color:var(--mut);line-height:1.5}
+.stage.last .n{background:var(--g);color:#05140d}
+
+/* sections */
+section{padding:110px 0 0}
+.kicker{font:600 13px var(--mono);color:var(--g);letter-spacing:.06em;text-transform:uppercase}
+h2{font-size:clamp(30px,4vw,44px);line-height:1.12;letter-spacing:-.02em;margin:12px 0 0}
+.sub{color:var(--mut);font-size:18px;max-width:640px;margin:16px 0 0}
+.feat{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px;align-items:center;margin-top:88px}
+.feat.flip{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+.feat.flip .txt{order:2}
+.feat h3{font-size:clamp(24px,2.6vw,30px);letter-spacing:-.02em;line-height:1.2;margin:10px 0 0}
+.feat p{color:var(--mut);margin:14px 0 0}
+.feat ul{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:10px}
+.feat li{display:flex;gap:10px;color:var(--ink);font-size:15px}
+.feat li .i{color:var(--g);margin-top:3px}
+.frame{border-radius:12px;border:1px solid var(--line2);overflow:hidden;background:var(--pan);box-shadow:0 30px 80px rgba(0,0,0,.45);cursor:zoom-in;transition:transform .25s,border-color .25s}
+.frame:hover{transform:translateY(-3px);border-color:var(--gd)}
+
+/* grid of small features */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:44px}
+.card{border:1px solid var(--line);background:var(--pan);border-radius:14px;padding:24px}
+.card .ic{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--gbg);border:1px solid var(--gd);color:var(--g)}
+.card h4{margin:16px 0 0;font-size:17px}
+.card p{margin:8px 0 0;color:var(--mut);font-size:15px}
+
+/* safety */
+.safety{display:grid;grid-template-columns:repeat(2,1fr);gap:0;margin-top:44px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--pan)}
+.rule{padding:26px 28px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:auto 1fr;gap:16px}
+.rule:nth-child(odd){border-right:1px solid var(--line)}
+.rule:nth-last-child(-n+2){border-bottom:0}
+.rule .ic{color:var(--g);margin-top:2px}
+.rule h4{margin:0;font-size:16.5px}
+.rule p{margin:6px 0 0;color:var(--mut);font-size:15px}
+p code,li code,.stage code{font-size:.86em;color:var(--ink);background:var(--pan3);border:1px solid var(--line2);border-radius:5px;padding:1px 6px;white-space:nowrap}
+
+/* install */
+.install{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px;align-items:start;margin-top:44px}
+.req{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.req li{display:flex;gap:12px;color:var(--mut);font-size:15.5px}
+.req li b{color:var(--ink);font-weight:600}
+.req .i{color:var(--g);margin-top:3px}
+.term{border:1px solid var(--line2);border-radius:12px;background:#050908;overflow:hidden}
+.term .bar{display:flex;align-items:center;gap:8px;height:40px;padding:0 10px 0 16px;border-bottom:1px solid var(--line);font-size:13px;color:var(--dim)}
+.term .bar button{margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--line2);background:var(--pan2);color:var(--mut);font:500 12.5px var(--sans);cursor:pointer}
+.term .bar button:hover{color:var(--ink);border-color:var(--gd)}
+.term pre{margin:0;padding:18px 20px;font-size:14px;line-height:1.75;overflow-x:auto;color:var(--ink)}
+.term .c{color:var(--dim)}
+.term .p{color:var(--g);user-select:none}
+.note{margin-top:14px;font-size:14px;color:var(--dim)}
+
+/* cta + footer */
+.end{margin:120px 0 0;padding:64px 40px;border:1px solid var(--gd);border-radius:18px;background:radial-gradient(500px 200px at 50% 0%,rgba(61,220,151,.14),transparent 70%),var(--pan);text-align:center}
+.end h2{margin:0}
+.end p{color:var(--mut);margin:14px auto 0;max-width:560px}
+footer{margin-top:80px;border-top:1px solid var(--line);padding:28px 0 40px;color:var(--dim);font-size:14px}
+footer .wrap{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
+footer .sp{flex:1}
+footer a{color:var(--mut)}
+
+/* lightbox */
+dialog{padding:0;border:0;background:transparent;max-width:min(1600px,96vw);max-height:94vh}
+dialog::backdrop{background:rgba(3,6,5,.88);backdrop-filter:blur(4px)}
+dialog img{max-height:90vh;width:auto;border-radius:10px;border:1px solid var(--line2)}
+dialog p{text-align:center;color:var(--mut);font-size:14px;margin:12px 0 0}
+
+@media(max-width:960px){
+  nav .links{display:none}
+  nav .btn{margin-left:auto}
+  .stages{grid-template-columns:repeat(2,1fr)}
+  .stage{border-bottom:1px solid var(--line)}
+  .stage:nth-child(2n){border-right:0}
+  .feat,.feat.flip,.install{grid-template-columns:minmax(0,1fr);gap:28px;margin-top:64px}
+  .feat.flip .txt{order:0}
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .safety{grid-template-columns:minmax(0,1fr)}
+  .rule:nth-child(odd){border-right:0}
+  .rule:nth-last-child(2){border-bottom:1px solid var(--line)}
+  .hero{padding-top:56px}
+  .end{padding:44px 22px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.frame{transition:none}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="rot" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.5H14M5.5 21v-4.5H10"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M10 3L8 21M16 3l-2 18"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+  <symbol id="git" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-11 6"/></symbol>
+  <symbol id="gh" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><span class="logo"><svg class="i"><use href="#rot"/></svg></span>Rotator</a>
+    <div class="links">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#safety">Safety</a>
+      <a href="#install">Install</a>
+    </div>
+    <a class="btn sm" href="https://github.com/aabulkhairov/rotator"><svg class="i"><use href="#gh"/></svg>GitHub</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <span class="eyebrow"><svg class="i" style="width:15px;height:15px"><use href="#shield"/></svg>Open source · MIT · Rust + Tauri</span>
+    <h1>Rotate your SSH keys everywhere. <em>Without locking yourself out.</em></h1>
+    <p class="lede">Rotator generates a new key, installs it on your servers and GitHub, proves it logs in, removes the old one, then switches your machine over. One visible run instead of an afternoon of hand-editing <code>authorized_keys</code>.</p>
+    <div class="ctas">
+      <a class="btn pri" href="#install"><svg class="i"><use href="#arrow"/></svg>Get started</a>
+      <a class="btn" href="https://github.com/aabulkhairov/rotator"><svg class="i"><use href="#gh"/></svg>View on GitHub</a>
+    </div>
+    <p class="meta">macOS · uses your system OpenSSH · private keys never leave your machine</p>
+    <div class="shot">
+      <div class="bar"><i></i><i></i><i></i><span>Rotator</span></div>
+      <img src="img/rollout.webp" width="2880" height="1800" alt="Rotator rolling a new key out to six targets: four rotated, one stopped on a changed host key, one unreachable" data-cap="A rotation across six targets. Each one goes through the same five stages; a changed host key stops that target before any key is sent.">
+    </div>
+
+    <div class="stages" id="how">
+      <div class="stage"><b><span class="n">1</span>Connect</b><p>Reach the host with strict host-key checking.</p></div>
+      <div class="stage"><b><span class="n">2</span>Add new key</b><p>Append the new public key, keeping the old one.</p></div>
+      <div class="stage"><b><span class="n">3</span>Verify login</b><p>Log in with the new key to prove it works.</p></div>
+      <div class="stage"><b><span class="n">4</span>Remove old</b><p>Only now drop the old key, with a backup first.</p></div>
+      <div class="stage"><b><span class="n">5</span>Host key</b><p>Re-check the server's identity is unchanged.</p></div>
+      <div class="stage last"><b><span class="n"><svg class="i" style="width:14px;height:14px"><use href="#check"/></svg></span>Switch</b><p>Point <code>~/.ssh/config</code> and ssh-agent at the new key.</p></div>
+    </div>
+  </div>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <div class="kicker">Features</div>
+    <h2>See every key, on every server.</h2>
+    <p class="sub">Rotation is the headline, but most of the value is knowing what's actually installed where, and cleaning it up without fear.</p>
+
+    <div class="feat">
+      <div class="txt">
+        <div class="kicker">Server inspector</div>
+        <h3>Watch the connection happen, step by step.</h3>
+        <p>Add a server by IP and test it. Rotator shows each step: reaching the port, checking the host key against <code>known_hosts</code>, logging in, and reading <code>authorized_keys</code>. Each step shows its timing and the exact error if it fails.</p>
+        <ul>
+          <li><svg class="i"><use href="#check"/></svg><span>Every key on the server, matched against your local keys</span></li>
+          <li><svg class="i"><use href="#check"/></svg><span>Restrictions like <code>command=</code> and <code>no-pty</code> shown as they are</span></li>
+          <li><svg class="i"><use href="#check"/></svg><span>Weak RSA keys and unknown keys flagged</span></li>
+        </ul>
+      </div>
+      <img class="frame" src="img/inspect-steps.webp" width="2880" height="1800" loading="lazy" alt="Server inspector showing four connection steps and the list of keys on the server" data-cap="The inspector: four connection steps, then every key on the server.">
+    </div>
+
+    <div class="feat flip">
+      <div class="txt">
+        <div class="kicker">Clean up</div>
+        <h3>Remove stray keys with a diff, not a prayer.</h3>
+        <p>Tick the old laptop's key and the contractor from 2023, review the exact lines that will go, and apply. The key you're logged in with can't be selected, so an edit can't lock you out.</p>
+        <ul>
+          <li><svg class="i"><use href="#check"/></svg><span>Stops if the file changed since you looked at it</span></li>
+          <li><svg class="i"><use href="#check"/></svg><span>Backs up to <code>authorized_keys.rotator.bak</code>, then replaces in one step</span></li>
+          <li><svg class="i"><use href="#check"/></svg><span>Logs in again afterwards to prove you still have access</span></li>
+        </ul>
+      </div>
+      <img class="frame" src="img/inspect.webp" width="2880" height="1800" loading="lazy" alt="Two unknown keys selected for removal with a confirmation diff" data-cap="Removing two unknown keys. The diff shows exactly which lines go.">
+    </div>
+
+    <div class="feat">
+      <div class="txt">
+        <div class="kicker">Host keys</div>
+        <h3>A changed server identity stops everything.</h3>
+        <p>Rotator always connects with <code>StrictHostKeyChecking=yes</code>. If a host key is new or has changed, it stops before logging in, so no key is ever sent to an impostor. It shows the pinned and presented fingerprints side by side, and pins only the one you confirm.</p>
+      </div>
+      <img class="frame" src="img/hostkey.webp" width="2880" height="1800" loading="lazy" alt="Warning that a server's host key changed, with pinned and presented fingerprints side by side" data-cap="A changed host key: Rotator stopped before logging in and asks you to compare.">
+    </div>
+
+    <div class="feat flip">
+      <div class="txt">
+        <div class="kicker">Switch this machine</div>
+        <h3>Review the config change before it happens.</h3>
+        <p>Once targets accept the new key, Rotator shows the exact <code>~/.ssh/config</code> diff, backs the file up, and swaps the keys in ssh-agent. Targets that still need the old key are called out, so you don't retire it too early.</p>
+      </div>
+      <img class="frame" src="img/switch.webp" width="2880" height="1800" loading="lazy" alt="Diff of ~/.ssh/config pointing IdentityFile at the new key" data-cap="Switching the default key: a reviewable diff of ~/.ssh/config.">
+    </div>
+
+    <div class="feat">
+      <div class="txt">
+        <div class="kicker">Key history</div>
+        <h3>Know where each key lives, and notice when that changes.</h3>
+        <p>Every inspection is remembered. Rotator maps each key to the servers it's installed on, and logs what it added and removed itself. It also flags keys that <strong>appeared or disappeared without Rotator</strong>, the changes you most want to know about.</p>
+      </div>
+      <img class="frame" src="img/history.webp" width="2880" height="1800" loading="lazy" alt="Key history with a map of where each key is installed and a log of changes" data-cap="Key history: where each key is installed, plus changes made outside Rotator.">
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="ic"><svg class="i"><use href="#lock"/></svg></div>
+        <h4>Unlock without typing into the app</h4>
+        <p>Passphrase-protected keys load into ssh-agent through the native macOS dialog. The passphrase goes straight to <code>ssh-add</code>; Rotator never sees it. <a href="img/unlock.webp" data-open>See it</a></p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg class="i"><use href="#key"/></svg></div>
+        <h4>Key policy at a glance</h4>
+        <p>Every key in <code>~/.ssh</code> with its age against a 180-day policy, weak RSA flagged, agent status, and a one-click Rotate. <a href="img/keys.webp" data-open>See it</a></p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg class="i"><use href="#git"/></svg></div>
+        <h4>Servers and GitHub</h4>
+        <p>Servers over SSH (<code>authorized_keys</code>) and GitHub accounts over the API, using <code>gh auth token</code> or a token you choose.</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg class="i"><use href="#eye"/></svg></div>
+        <h4>Dry run first</h4>
+        <p>Run the whole rotation without writing anything: it connects, checks and reports, so you find unreachable hosts before they matter.</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg class="i"><use href="#list"/></svg></div>
+        <h4>Audit log</h4>
+        <p>Every key generated, server edited, host key trusted and rotation run is appended to a local log you can read later.</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg class="i"><use href="#file"/></svg></div>
+        <h4>Plain files you own</h4>
+        <p>Targets live in a hand-editable <code>targets.toml</code>. No account, no cloud, no telemetry. It's your <code>~/.ssh</code> and your system OpenSSH.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="safety">
+  <div class="wrap">
+    <div class="kicker">Safety model</div>
+    <h2>Built to be boring where it matters.</h2>
+    <p class="sub">Rotator edits the files that decide who can log in to your servers. Every write follows the same rules.</p>
+    <div class="safety">
+      <div class="rule"><svg class="i ic"><use href="#shield"/></svg><div><h4>Never lock you out</h4><p>The old key is removed only after the new one has logged in. Removal is refused if the new key is missing.</p></div></div>
+      <div class="rule"><svg class="i ic"><use href="#eye"/></svg><div><h4>Never trust silently</h4><p>Strict host-key checking on every connection. Unknown or changed host keys stop that target.</p></div></div>
+      <div class="rule"><svg class="i ic"><use href="#file"/></svg><div><h4>Never lose a file</h4><p><code>authorized_keys</code> and <code>~/.ssh/config</code> are backed up before every write and replaced atomically.</p></div></div>
+      <div class="rule"><svg class="i ic"><use href="#hash"/></svg><div><h4>Never overwrite someone else's edit</h4><p>The file is re-read and its hash compared before writing. If it changed, nothing is written.</p></div></div>
+      <div class="rule"><svg class="i ic"><use href="#check"/></svg><div><h4>Prove it still works</h4><p>After every edit, Rotator logs in again with your key before reporting success.</p></div></div>
+      <div class="rule"><svg class="i ic"><use href="#lock"/></svg><div><h4>Keep secrets out of the app</h4><p>Private keys are read locally only. Passphrases go from the OS dialog to <code>ssh-add</code>, never through Rotator.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="kicker">Install</div>
+    <h2>Build it from source.</h2>
+    <p class="sub">There are no signed release builds yet, so for now you build it yourself. It takes a few minutes.</p>
+    <div class="install">
+      <ul class="req">
+        <li><svg class="i"><use href="#check"/></svg><span><b>macOS.</b> Linux should build but is untested; unlocking keys in the app is macOS-only for now.</span></li>
+        <li><svg class="i"><use href="#check"/></svg><span><b>Rust 1.89+</b> via rustup or Homebrew</span></li>
+        <li><svg class="i"><use href="#check"/></svg><span><b>Node.js 20+</b> and <b>pnpm 10</b></span></li>
+        <li><svg class="i"><use href="#check"/></svg><span><b>OpenSSH</b> (<code>ssh</code>, <code>ssh-keygen</code>, <code>ssh-add</code>), preinstalled on macOS</span></li>
+      </ul>
+      <div>
+        <div class="term">
+          <div class="bar">Terminal<button type="button" data-copy="install-cmds"><svg class="i" style="width:14px;height:14px"><use href="#copy"/></svg><span>Copy</span></button></div>
+<pre id="install-cmds"><span class="p">$ </span>git clone https://github.com/aabulkhairov/rotator.git
+<span class="p">$ </span>cd rotator
+<span class="p">$ </span>pnpm install
+<span class="p">$ </span>pnpm tauri dev     <span class="c"># run against your real ~/.ssh</span>
+<span class="p">$ </span>pnpm tauri build   <span class="c"># or build a .app / .dmg</span></pre>
+        </div>
+        <p class="note">Want to try the UI first? <code>pnpm dev</code> opens it in a browser with sample data and no access to your files.</p>
+      </div>
+    </div>
+
+    <div class="end">
+      <h2>Your oldest SSH key is probably on more machines than you think.</h2>
+      <p>Rotator is free, open source and MIT licensed. Issues and pull requests are welcome.</p>
+      <div class="ctas">
+        <a class="btn pri" href="https://github.com/aabulkhairov/rotator"><svg class="i"><use href="#gh"/></svg>Star on GitHub</a>
+        <a class="btn" href="https://github.com/aabulkhairov/rotator/issues">Report an issue</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#top" style="font-size:15px"><span class="logo" style="width:26px;height:26px"><svg class="i" style="width:15px;height:15px"><use href="#rot"/></svg></span>Rotator</a>
+    <span class="sp"></span>
+    <a href="https://github.com/aabulkhairov/rotator">GitHub</a>
+    <a href="https://github.com/aabulkhairov/rotator/blob/main/LICENSE">MIT License</a>
+    <a href="https://github.com/aabulkhairov/rotator/security/advisories/new">Report a security issue</a>
+  </div>
+</footer>
+
+<dialog id="lb" aria-label="Screenshot">
+  <form method="dialog"><button style="all:unset;cursor:zoom-out;display:block"><img id="lb-img" alt=""><p id="lb-cap"></p></button></form>
+</dialog>
+
+<script>
+  const lb = document.getElementById('lb'), li = document.getElementById('lb-img'), lc = document.getElementById('lb-cap');
+  const open = (src, alt, cap) => { li.src = src; li.alt = alt || ''; lc.textContent = cap || ''; lb.showModal(); };
+  document.querySelectorAll('.shot img, img.frame').forEach((img) => img.addEventListener('click', () => open(img.src, img.alt, img.dataset.cap)));
+  document.querySelectorAll('a[data-open]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); open(a.href, a.closest('.card').querySelector('h4').textContent, a.closest('.card').querySelector('h4').textContent); }));
+  lb.addEventListener('click', (e) => { if (e.target === lb) lb.close(); });
+  document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+    const text = document.getElementById(b.dataset.copy).innerText.split('\n').map((l) => l.replace(/^\$ /, '').replace(/\s+#.*$/, '')).join('\n');
+    try { await navigator.clipboard.writeText(text); b.querySelector('span').textContent = 'Copied'; setTimeout(() => (b.querySelector('span').textContent = 'Copy'), 1600); } catch {}
+  }));
+</script>
+</body>
+</html>

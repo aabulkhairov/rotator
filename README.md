@@ -6,6 +6,10 @@ Rotator is a desktop app for routine SSH key rotation. It generates a new key, i
 
 Built with Rust and [Tauri 2](https://tauri.app). It uses the `ssh`, `ssh-keygen` and `ssh-add` already on your system, and private keys never leave your machine.
 
+**Website:** [aabulkhairov.github.io/rotator](https://aabulkhairov.github.io/rotator/)
+
+![Rotator rolling a new key out to six targets](docs/img/rollout.webp)
+
 > **Status: early (0.1).** Developed and tested on macOS. The core is covered by tests, including end-to-end runs against a real `sshd`, but treat it as young software: keep console access to important servers while you rotate.
 
 ## Why
