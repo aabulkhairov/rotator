@@ -129,7 +129,7 @@ export function RotateView({ a, onSelect }: { a: AppModel; onSelect: (id: string
                     <td className="rs">
                       {r.st === "fail" || r.st === "block" ? (
                         <>
-                          {r.st === "block" && <button className="btn sm warn" onClick={(e) => { e.stopPropagation(); a.setView("hosts"); }}>Review host key</button>}{" "}
+                          {r.st === "block" && <button className="btn sm warn" onClick={(e) => { e.stopPropagation(); a.setSel(t.id); a.setView(t.kind === "ssh" ? "server" : "hosts"); }}>Review host key</button>}{" "}
                           <button className="btn sm" disabled={a.phase === "running"} onClick={(e) => { e.stopPropagation(); a.start([t.id]); }}><Icon name="rot" />Retry</button>
                         </>
                       ) : <span className={`pill ${pc}`}>{r.msg}</span>}

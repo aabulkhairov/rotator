@@ -137,6 +137,14 @@ fn add_target(target: TargetConfig) -> CmdResult<Vec<TargetView>> {
 }
 
 #[tauri::command]
+fn remove_target(target_id: String) -> CmdResult<Vec<TargetView>> {
+    let name = target_name(&target_id);
+    let all = targets::remove(&paths::targets_file(), &target_id).map_err(err)?;
+    log_audit("warn", format!("Target removed · {name}"), target_id);
+    Ok(all.into_iter().map(Into::into).collect())
+}
+
+#[tauri::command]
 fn list_known_hosts() -> CmdResult<Vec<known_hosts::KnownHost>> {
     let path = paths::ssh_dir().join("known_hosts");
     Ok(known_hosts::parse(&fs::read_to_string(path).unwrap_or_default()))
@@ -345,6 +353,16 @@ async fn check_host_key(target_id: String) -> CmdResult<inspect::HostKeyCheck> {
     Ok(inspect::check_host_key(&find_ssh_target(&target_id)?).await)
 }
 
+/// What known_hosts pins for a target, looked up locally with `ssh-keygen -F`.
+#[tauri::command]
+async fn pinned_host_key(target_id: String) -> CmdResult<Option<known_hosts::KnownHost>> {
+    let t = match ssh_target(find_target(&target_id)?) {
+        Some(t) => t,
+        None => SshTarget::new(target_id, "github.com", "git", 22),
+    };
+    Ok(inspect::pinned(&t).await)
+}
+
 #[tauri::command]
 async fn trust_host(target_id: String, fingerprint: String) -> CmdResult<String> {
     let t = find_ssh_target(&target_id)?;
@@ -366,6 +384,8 @@ pub fn run() {
             generate_key,
             list_targets,
             add_target,
+            remove_target,
+            pinned_host_key,
             list_known_hosts,
             read_audit,
             start_rollout,

@@ -4,7 +4,7 @@ import {
   type AuditEntry, type KeyAlgo, type KeyInfo, type KnownHost, type Overview, type SwitchPlan, type Target,
 } from "./api";
 import { Cell, Icon, type IconName } from "./icons";
-import { applyEvent, cellState, clock, counts, idle, POLICY_DAYS, suggestedName, type LogLine, type Phase, type Rows } from "./state";
+import { applyEvent, cellState, clock, counts, idle, POLICY_DAYS, short, suggestedName, type LogLine, type Phase, type Rows } from "./state";
 import { STAGE_LABEL } from "./api";
 import { RotateView } from "./views/Rotate";
 import { KeysView } from "./views/Keys";
@@ -115,6 +115,17 @@ function useApp() {
     try { await api.startRollout(oldId, newId, chosen, dry); } catch (e) { fail(e); }
   };
 
+  const removeTarget = async (id: string) => {
+    const t = targets.find((x) => x.id === id);
+    const left = await api.removeTarget(id);
+    setTargets(left);
+    setExclude(({ [id]: _, ...rest }) => rest);
+    setRows(({ [id]: _, ...rest }) => rest);
+    push("mut", `removed target ${t?.displayName ?? id} from targets.toml`);
+    api.readAudit().then(setAudit).catch(() => {});
+    return left;
+  };
+
   const applySwitch = async () => {
     if (!oldId || !newId) return;
     try {
@@ -132,7 +143,7 @@ function useApp() {
     if (phase === "switched") return { label: "Rotation complete", icon: "check" };
     if (phase === "done" && !dry && c.ok > 0) return { label: "Switch default key", icon: "shield", run: applySwitch };
     if (phase === "done" && dry) return { label: "Run for real", icon: "play", run: () => { setDry(false); setPhase("plan"); setRows({}); } };
-    if (!newKey) return { label: "Generate new key", icon: "key", run: generate };
+    if (!newKey) return { label: "", icon: "key" };
     return { label: dry ? "Start dry run" : "Start rotation", icon: "play", run: () => start() };
   })();
 
@@ -140,7 +151,7 @@ function useApp() {
     overview, keys, targets, hosts, audit, error, setError, view, setView, sel, setSel, q, setQ, exclude, setExclude,
     oldId, setOldId, newId, setNewId, oldKey, newKey, algo, setAlgo, name, setName, pass, setPass, busy,
     dry, setDry, phase, rows, c, hostIssues, plan, log, push, reload, generate, start, applySwitch, primary, fail,
-    setTargets, agent, setAgent, isLocked, unlockFor, setUnlockFor,
+    setTargets, removeTarget, agent, setAgent, isLocked, unlockFor, setUnlockFor,
   };
 }
 
@@ -164,7 +175,7 @@ export default function App() {
         <div className="brand" data-tauri-drag-region><b><Icon name="rot" /></b>Rotator</div>
         <div style={{ flex: 1, alignSelf: "stretch" }} data-tauri-drag-region />
         <span className="chip hide"><Icon name="clock" />Policy · rotate every {POLICY_DAYS}d</span>
-        <span className="chip g"><Icon name="lock" />{a.keys.length} local keys</span>
+        <button className="chip g" onClick={() => a.setView("keys")}><Icon name="key" />{a.keys.length} local keys</button>
       </header>
       <Sidebar a={a} open={side} onSelect={select} />
       <main className="main">
@@ -243,8 +254,8 @@ function Sidebar({ a, open, onSelect }: { a: AppModel; open: boolean; onSelect: 
         })}
       </div>
       <div className="agent">
-        <div><span className="dot ok" />Using system ssh and ssh-agent</div>
-        <div className="dim">Rust core · keys never leave this machine</div>
+        <div><span className={`dot ${a.agent.length ? "ok" : "warn"}`} />ssh-agent: {a.agent.length ? `${a.agent.length} key${a.agent.length > 1 ? "s" : ""} loaded` : "no keys loaded"}</div>
+        <div className="dim">Private keys never leave this machine</div>
       </div>
     </aside>
   );
@@ -274,20 +285,37 @@ function Header({ a }: { a: AppModel }) {
           </button>
         ))}
       </nav>
-      <div className="acts">
-        <button className={`tg ${a.dry ? "on" : ""}`} disabled={a.phase === "running"} aria-pressed={a.dry} onClick={() => a.setDry(!a.dry)}><i />Dry run</button>
-        <button className="btn pri" disabled={!a.primary.run || a.busy} onClick={() => a.primary.run?.()}><Icon name={a.primary.icon} />{a.primary.label}</button>
-      </div>
+      {a.view === "rotate" && a.newKey && (
+        <div className="acts">
+          <button className={`tg ${a.dry ? "on" : ""}`} disabled={a.phase !== "plan"} aria-pressed={a.dry} onClick={() => a.setDry(!a.dry)}><i />Dry run</button>
+          <button className="btn pri" disabled={!a.primary.run || a.busy} onClick={() => a.primary.run?.()}><Icon name={a.primary.icon} />{a.primary.label}</button>
+        </div>
+      )}
     </div>
   );
 }
 
 function Inspector({ a, open, onClose }: { a: AppModel; open: boolean; onClose: () => void }) {
   const t = a.targets.find((x) => x.id === a.sel);
+  const [pin, setPin] = useState<KnownHost | null | undefined>(undefined);
+  const [removing, setRemoving] = useState(false);
+  useEffect(() => {
+    setPin(undefined); setRemoving(false);
+    if (!t) return;
+    let live = true;
+    api.pinnedHostKey(t.id).then((p) => live && setPin(p)).catch(() => live && setPin(null));
+    return () => { live = false; };
+  }, [t?.id, a.hosts]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!t) return <aside className={`insp ${open ? "open" : ""}`}><div className="empty">Select a target</div></aside>;
-  const r = a.rows[t.id] ?? idle();
-  const host = t.kind === "ssh" ? t.host : "github.com";
-  const kh = a.hosts.find((h) => h.hosts.split(",").some((p) => p === host || p === `[${host}]:${t.kind === "ssh" ? t.port : 22}`));
+  const r = a.exclude[t.id] ? { stage: 0, st: "skip" as const, msg: "Excluded" } : a.rows[t.id] ?? idle();
+  const remove = async () => {
+    try {
+      const left = await a.removeTarget(t.id);
+      a.setSel(left[0]?.id ?? null);
+      onClose();
+    } catch (e) { a.fail(e); }
+  };
   return (
     <aside className={`insp ${open ? "open" : ""}`}>
       <div className="ih">
@@ -296,18 +324,19 @@ function Inspector({ a, open, onClose }: { a: AppModel; open: boolean; onClose: 
         <button className="ib x" onClick={onClose} aria-label="Close"><Icon name="x" /></button>
       </div>
       <div className="is">
-        <h4>Rotation <span className={`pill ${r.st === "ok" ? "ok" : r.st === "fail" ? "bad" : r.st === "block" ? "warn" : "mut"}`}>{r.msg}</span></h4>
+        <h4>Rotation <span className={`pill ${r.st === "ok" ? "ok" : r.st === "fail" ? "bad" : r.st === "block" ? "warn" : "mut"}`}>{r.st === "idle" ? "Not run yet" : r.msg}</span></h4>
         <div className="stg">{STAGES.map((s, i) => <div key={s}><Cell s={cellState(r, i)} /><span>{STAGE_LABEL[s]}</span></div>)}</div>
       </div>
       <div className="is">
         <h4>Connection</h4>
         <dl className="kvs">
           <dt>Method</dt><dd>{t.via}</dd>
-          {t.kind === "ssh" && <><dt>User</dt><dd>{t.user}</dd><dt>Port</dt><dd>{t.port}</dd></>}
+          {t.kind === "ssh" && <><dt>User</dt><dd>{t.user}</dd><dt>Port</dt><dd>{t.port}</dd><dt>Keys file</dt><dd>{t.authorized_keys ?? "~/.ssh/authorized_keys"}</dd></>}
           {t.kind === "github" && <><dt>Token</dt><dd>{t.token_env ? `$${t.token_env}` : "gh auth token"}</dd></>}
-          <dt>Auth now</dt><dd>{a.phase === "switched" && r.st === "ok" ? a.newKey?.id : a.oldKey?.id}</dd>
-          <dt>Host key</dt><dd style={{ color: a.hostIssues[t.id] ? "var(--a)" : undefined }}>{a.hostIssues[t.id] ? "changed" : kh?.fingerprint ? kh.fingerprint.slice(0, 22) + "…" : kh ? "hashed entry" : "not in known_hosts"}</dd>
-          {t.kind === "ssh" && <><dt>Backup</dt><dd>authorized_keys.rotator.bak</dd></>}
+          <dt>Host key</dt>
+          <dd style={{ color: a.hostIssues[t.id] || pin === null ? "var(--a)" : undefined }} title={pin?.fingerprint ?? undefined}>
+            {a.hostIssues[t.id] ? "changed, inspect to compare" : pin === undefined ? "checking…" : pin === null ? "not trusted yet" : `${pin.keyType.replace("ssh-", "")} ${short(pin.fingerprint ?? "")}`}
+          </dd>
         </dl>
       </div>
       <div className="is">
@@ -317,6 +346,17 @@ function Inspector({ a, open, onClose }: { a: AppModel; open: boolean; onClose: 
           <button className={`tg ${!a.exclude[t.id] ? "on" : ""}`} disabled={a.phase === "running"} onClick={() => a.setExclude({ ...a.exclude, [t.id]: !a.exclude[t.id] })}><i />Include in rotation</button>
           {(r.st === "fail" || r.st === "block") && <button className="btn sm" disabled={a.phase === "running"} onClick={() => a.start([t.id])}><Icon name="rot" />Retry</button>}
         </div>
+        <div className="ibt" style={{ marginTop: 14 }}>
+          {removing ? (
+            <>
+              <button className="btn sm bad" onClick={remove}>Remove from Rotator</button>
+              <button className="btn sm" onClick={() => setRemoving(false)}>Cancel</button>
+            </>
+          ) : (
+            <button className="btn sm" disabled={a.phase === "running"} onClick={() => setRemoving(true)}><Icon name="x" />Remove target</button>
+          )}
+        </div>
+        {removing && <p className="dim" style={{ fontSize: 12.5, margin: "8px 0 0" }}>Deletes it from targets.toml only. Nothing on the server changes.</p>}
       </div>
     </aside>
   );

@@ -109,7 +109,8 @@ pub async fn scan_host(host: &str, port: u16) -> Vec<known_hosts::KnownHost> {
     out.map(|o| known_hosts::parse(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
 }
 
-async fn pinned(t: &SshTarget) -> Option<known_hosts::KnownHost> {
+/// The host key pinned in known_hosts for this target (hashed names included); no network.
+pub async fn pinned(t: &SshTarget) -> Option<known_hosts::KnownHost> {
     let mut c = Command::new("ssh-keygen");
     c.args(["-F", &host_spec(&t.host, t.port)]);
     if let Some(f) = &t.known_hosts {

@@ -1,6 +1,6 @@
 :root{color-scheme:dark;--bg:#080e0c;--pan:#0d1613;--pan2:#111d19;--pan3:#16251f;--line:#1b2a24;--line2:#26392f;--ink:#dbe8e1;--mut:#88a096;--dim:#5b7068;--g:#3ddc97;--gd:#1d6e4c;--gbg:rgba(61,220,151,.1);--a:#f2b84b;--abg:rgba(242,184,75,.1);--r:#ff6b6b;--rbg:rgba(255,107,107,.1);--b:#7cc4ff;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body,#root{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -27,7 +27,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .it:hover{background:var(--pan2)}
 .it.on{background:var(--pan3);border-color:var(--gd)}
 .it .ico{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--pan3);border:1px solid var(--line2);color:var(--mut);flex:none}
-.it .tx{flex:1;overflow:hidden}
+.it .tx{flex:1;min-width:0;overflow:hidden}.it .t1,.it .t2{display:block}
 .it .t1{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 .it .t2{font:12.5px var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
@@ -150,9 +150,9 @@ td.st.dn{background-image:linear-gradient(var(--gd),var(--gd))}
 .tbl td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
 .tbl tr:last-child td{border-bottom:0}
 .tbl .fpc{font:12.5px var(--mono);color:var(--mut);white-space:nowrap}
-.age{display:flex;align-items:center;gap:10px;min-width:170px}
+.age{display:flex;align-items:center;gap:10px;min-width:140px}
 .age .meter{margin:0;flex:1;min-width:80px}
-.age span{font:12.5px var(--mono);white-space:nowrap;color:var(--mut);width:64px;text-align:right}
+.age span{font:12.5px var(--mono);white-space:nowrap;color:var(--mut);width:40px;text-align:right}
 .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
 .tc{border:1px solid var(--line);border-radius:12px;background:var(--pan);padding:14px;text-align:left;display:grid;gap:10px;cursor:pointer}
 .tc:hover{border-color:var(--line2)}

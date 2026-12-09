@@ -122,6 +122,17 @@ export async function call<T>(cmd: string, args: Record<string, any> = {}): Prom
       targets.push(view(args.target));
       return r([...targets]);
     }
+    case "remove_target": {
+      const i = targets.findIndex((t) => t.id === args.targetId);
+      if (i < 0) throw `no target with id "${args.targetId}"`;
+      targets.splice(i, 1);
+      return r([...targets]);
+    }
+    case "pinned_host_key": {
+      const t = targets.find((x) => x.id === args.targetId);
+      if (!t || (t.id === "edge-gateway" && !edgeTrusted)) return r(null);
+      return r({ line: 0, hosts: t.kind === "ssh" ? t.host : "github.com", hashed: true, marker: null, keyType: "ssh-ed25519", fingerprint: fp(t.id + "host"), comment: "" });
+    }
     case "list_known_hosts":
       return r(knownHosts);
     case "read_audit":

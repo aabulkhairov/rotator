@@ -112,6 +112,18 @@ pub fn add(path: &Path, target: TargetConfig) -> Result<Vec<TargetConfig>> {
     Ok(all)
 }
 
+/// Removes a target by id and saves. Fails if there is no such target.
+pub fn remove(path: &Path, id: &str) -> Result<Vec<TargetConfig>> {
+    let mut all = load(path)?;
+    let before = all.len();
+    all.retain(|t| t.id != id);
+    if all.len() == before {
+        return Err(Error::Config(format!("no target with id {id:?}")));
+    }
+    save(path, &all)?;
+    Ok(all)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,6 +179,9 @@ token_env = "GH_ROTATOR"
         add(&p, t.clone()).unwrap();
         assert_eq!(load(&p).unwrap(), vec![t.clone()]);
         assert!(add(&p, t).is_err());
+        assert!(remove(&p, "a").unwrap().is_empty());
+        assert!(load(&p).unwrap().is_empty());
+        assert!(remove(&p, "a").is_err());
     }
 
     #[test]

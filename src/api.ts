@@ -172,6 +172,8 @@ export const api = {
     call<KeyInfo>("generate_key", { req }),
   listTargets: () => call<Target[]>("list_targets"),
   addTarget: (target: TargetConfig) => call<Target[]>("add_target", { target }),
+  removeTarget: (targetId: string) => call<Target[]>("remove_target", { targetId }),
+  pinnedHostKey: (targetId: string) => call<KnownHost | null>("pinned_host_key", { targetId }),
   listKnownHosts: () => call<KnownHost[]>("list_known_hosts"),
   readAudit: () => call<AuditEntry[]>("read_audit"),
   startRollout: (oldId: string, newId: string, targetIds: string[], dryRun: boolean) =>

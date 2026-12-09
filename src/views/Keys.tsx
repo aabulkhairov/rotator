@@ -19,7 +19,7 @@ export function KeysView({ a }: { a: AppModel }) {
         </div>
         {a.keys.length === 0 ? <div className="empty">No key pairs with a .pub file were found.</div> : (
           <div className="scroll"><table className="tbl stack">
-            <thead><tr><th>Key</th><th>Type</th><th>Fingerprint</th><th>Age vs {POLICY_DAYS}-day policy</th><th>Passphrase</th><th>ssh-agent</th><th>Status</th></tr></thead>
+            <thead><tr><th>Key</th><th>Fingerprint</th><th>Age vs {POLICY_DAYS}-day policy</th><th>Passphrase · ssh-agent</th><th /></tr></thead>
             <tbody>
               {a.keys.map((k) => {
                 const age = k.ageDays ?? 0;
@@ -30,13 +30,14 @@ export function KeysView({ a }: { a: AppModel }) {
                   : <span className="tag g">healthy</span>;
                 return (
                   <tr key={k.id}>
-                    <td data-l="Key"><div className="tn"><span className="ico"><Icon name="key" /></span><span><b>{k.id} {k.isDefault && <span className="tag g">default</span>}</b><small>{k.comment || k.path}</small></span></div></td>
-                    <td data-l="Type" className="mono">{k.algorithm} {k.bits}</td>
+                    <td data-l="Key"><div className="tn"><span className="ico"><Icon name="key" /></span><span><b>{k.id} {k.isDefault && <span className="tag g">default</span>}</b><small>{k.algorithm} {k.bits} · {k.comment || k.path}</small></span></div></td>
                     <td data-l="Fingerprint" className="fpc" title={k.fingerprint}>{short(k.fingerprint)}</td>
-                    <td data-l="Age"><div className="age"><div className="meter"><i style={{ width: `${Math.min(100, (age / (POLICY_DAYS * 2)) * 100)}%`, background: col }} /><b style={{ left: "50%" }} /></div><span>{k.ageDays ?? "?"} days</span></div></td>
-                    <td data-l="Passphrase" className="mono">{k.encrypted == null ? "—" : k.encrypted ? "yes" : <span style={{ color: "var(--a)" }}>none</span>}</td>
-                    <td data-l="ssh-agent">{a.agent.includes(k.fingerprint) ? <span className="tag g">loaded</span> : a.isLocked(k) ? <button className="btn sm warn" onClick={() => a.setUnlockFor(k.id)}><Icon name="lock" />Unlock</button> : <span className="dim">not loaded</span>}</td>
-                    <td data-l="Status">{st}</td>
+                    <td data-l="Age"><div className="age"><div className="meter"><i style={{ width: `${Math.min(100, (age / (POLICY_DAYS * 2)) * 100)}%`, background: col }} /><b style={{ left: "50%" }} /></div><span>{k.ageDays ?? "?"}d</span></div><div style={{ marginTop: 6 }}>{st}</div></td>
+                    <td data-l="ssh-agent">
+                      {k.encrypted === false && <span className="tag a">no passphrase</span>}{" "}
+                      {a.agent.includes(k.fingerprint) ? <span className="tag g">loaded</span> : a.isLocked(k) ? <button className="btn sm warn" onClick={() => a.setUnlockFor(k.id)}><Icon name="lock" />Unlock</button> : <span className="dim">not loaded</span>}
+                    </td>
+                    <td data-l=""><button className="btn sm" disabled={a.phase !== "plan"} onClick={() => { a.setOldId(k.id); if (a.newId === k.id) a.setNewId(null); a.setView("rotate"); }}><Icon name="rot" />Rotate</button></td>
                   </tr>
                 );
               })}

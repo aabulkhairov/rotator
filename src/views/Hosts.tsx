@@ -14,7 +14,9 @@ export function HostsView({ a }: { a: AppModel }) {
             <h3>{t?.displayName ?? id}: host key changed or unknown</h3>
             <p>{msg}. Rotator stopped before authenticating, so no key was sent. Either the server was rebuilt or the connection is being intercepted.</p>
             <p style={{ marginTop: 8 }}>On the server's own console run <code className="inl">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>. If it matches what <code className="inl">ssh-keyscan {host}</code> shows, replace the entry with <code className="inl">ssh-keygen -R {host}</code> and connect once, then retry the target.</p>
-          </div></div>
+          </div>
+          {t?.kind === "ssh" && <div className="btns"><button className="btn warn" onClick={() => { a.setSel(t.id); a.setView("server"); }}><Icon name="search" />Compare and trust in the inspector</button></div>}
+          </div>
         );
       })}
       <section className="card">
@@ -37,7 +39,7 @@ export function HostsView({ a }: { a: AppModel }) {
             </tbody>
           </table></div>
         )}
-        <p className="note"><Icon name="shield" /><span>Rotator always connects with StrictHostKeyChecking=yes. A changed or unknown host key stops the rollout for that target. Editing known_hosts from the app is not built yet.</span></p>
+        <p className="note"><Icon name="shield" /><span>Rotator always connects with StrictHostKeyChecking=yes. A changed or unknown host key stops the rollout for that target; you can compare and trust it from a server's inspector.</span></p>
       </section>
     </>
   );
